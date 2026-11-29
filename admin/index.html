@@ -15,6 +15,19 @@
 .item .meta{font-size:13px;color:var(--muted)}
 .item select{width:auto;min-height:36px;padding:4px 8px}
 .toggle{display:inline-flex;align-items:center;font-size:14px;margin-right:.8rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.5rem;margin:.6rem 0 1rem}
+.kpi{border:1px solid var(--border);border-radius:10px;padding:.6rem .7rem}
+.kpi b{display:block;font:700 28px "Fraunces",Georgia,serif;color:var(--green);line-height:1.1}
+.kpi span{font-size:12px;color:var(--muted)}
+.bars{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--border);margin-top:.4rem}
+.bars div{flex:1;background:var(--green-2);border-radius:3px 3px 0 0;min-height:1px}
+.bars div.zero{background:var(--border)}
+.barlabels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:3px}
+table.st{width:100%;border-collapse:collapse;font-size:14px;margin-top:.4rem}
+table.st th,table.st td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--border)}
+table.st th:first-child,table.st td:first-child{text-align:left}
+table.st th{font-size:12px;color:var(--muted);font-weight:600}
+.scroll-x{overflow-x:auto}
 </style>
 </head>
 <body>
@@ -32,6 +45,20 @@
 </main>
 
 <main class="wrap" id="appView" hidden>
+  <div class="card" id="statsCard">
+    <div class="row"><h2 style="flex:1;margin:0">Stats</h2>
+      <select id="statsDays" aria-label="Period" style="width:auto">
+        <option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option>
+      </select></div>
+    <p class="small muted" id="statsNote">Counts bookings by the day they were made (Kampala time). No-shows count once the table time has passed. Website visits are in Cloudflare → Web Analytics.</p>
+    <div class="kpis" id="kpis"></div>
+    <h3>Bookings made per day</h3>
+    <div class="bars" id="bars" role="img"></div>
+    <div class="barlabels"><span id="barFrom"></span><span id="barTo"></span></div>
+    <h3>By restaurant</h3>
+    <div class="scroll-x"><table class="st"><thead><tr><th>Restaurant</th><th>Bookings</th><th>Guests</th><th>Online</th><th>Phone / WA</th><th>Walk-ins</th><th>No-shows</th></tr></thead>
+      <tbody id="statsBody"></tbody></table></div>
+  </div>
   <div class="card">
     <h2>Applications</h2>
     <p class="small muted">Restaurants that filled in "List your restaurant".</p>
@@ -82,8 +109,73 @@ async function start() {
   try { admin = await rpc("is_platform_admin"); } catch (ex) { Mezza.signOut(); return toLogin(friendly(ex)); }
   if (!admin) { Mezza.signOut(); return toLogin("This login isn't a Mezza admin."); }
   show($("loginView"), false); show($("appView"), true); show($("logout"), true);
-  await Promise.all([loadApps(), loadRestaurants()]).catch(fail);
+  await Promise.all([loadApps(), loadRestaurants(), loadStats()]).catch(fail);
 }
+
+// ---------- Stats (computed in the browser from bookings the admin can read) ----------
+const TZ = "Africa/Kampala";
+const LIVE = ["pending", "confirmed", "seated", "completed"];
+async function fetchAll(path) {
+  const out = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await select(`${path}&limit=1000&offset=${offset}`);
+    out.push(...page);
+    if (page.length < 1000) return out;
+  }
+}
+async function loadStats() {
+  const days = +$("statsDays").value;
+  const today = Mezza.localDate(TZ);
+  const from = Mezza.addDays(today, -(days - 1));
+  const fromIso = Mezza.localToIso(TZ, from, "00:00"), toIso = Mezza.localToIso(TZ, Mezza.addDays(today, 1), "00:00");
+  const [rows, rests] = await Promise.all([
+    fetchAll(`reservations?select=restaurant_id,status,source,party_size,starts_at,created_at&created_at=gte.${encodeURIComponent(fromIso)}&created_at=lt.${encodeURIComponent(toIso)}&order=created_at`),
+    select("restaurants?select=id,name&order=name"),
+  ]);
+  const name = Object.fromEntries(rests.map((r) => [r.id, r.name]));
+  const live = rows.filter((r) => LIVE.includes(r.status));
+  const booked = live.filter((r) => r.source !== "walk_in");
+  const guests = live.reduce((n, r) => n + r.party_size, 0);
+  const online = booked.filter((r) => r.source === "web").length;
+  const finished = rows.filter((r) => ["seated", "completed", "no_show"].includes(r.status) && r.source !== "walk_in");
+  const noShows = rows.filter((r) => r.status === "no_show").length;
+  const cancelled = rows.filter((r) => r.status === "cancelled" || r.status === "expired").length;
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
+  const kpi = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+  $("kpis").innerHTML = kpi(booked.length, "Bookings") + kpi(guests, "Guests (incl. walk-ins)") +
+    kpi(pct(online, booked.length), "Booked online") + kpi(pct(noShows, finished.length), "No-show rate") +
+    kpi(cancelled, "Cancelled / lapsed");
+
+  // Bookings per day (by dining date)
+  const perDay = {};
+  booked.forEach((r) => { const d = Mezza.localDate(TZ, new Date(r.created_at)); perDay[d] = (perDay[d] || 0) + 1; });
+  const dates = Array.from({ length: days }, (_, i) => Mezza.addDays(from, i));
+  const max = Math.max(1, ...dates.map((d) => perDay[d] || 0));
+  $("bars").innerHTML = dates.map((d) => {
+    const n = perDay[d] || 0;
+    return `<div class="${n ? "" : "zero"}" style="height:${Math.max(1, (n / max) * 100)}%" title="${d}: ${n} booking${n === 1 ? "" : "s"}"></div>`;
+  }).join("");
+  $("bars").setAttribute("aria-label", `Bookings per day, peak ${max}`);
+  const fmt = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  $("barFrom").textContent = fmt(from); $("barTo").textContent = fmt(today);
+
+  // Per restaurant
+  const by = {};
+  rows.forEach((r) => {
+    const x = (by[r.restaurant_id] ||= { b: 0, g: 0, web: 0, phone: 0, walk: 0, ns: 0, fin: 0 });
+    if (LIVE.includes(r.status)) {
+      x.g += r.party_size;
+      if (r.source === "walk_in") x.walk++; else { x.b++; if (r.source === "web") x.web++; else x.phone++; }
+    }
+    if (r.status === "no_show") x.ns++;
+    if (["seated", "completed", "no_show"].includes(r.status) && r.source !== "walk_in") x.fin++;
+  });
+  const ids = Object.keys(by).sort((a, b) => by[b].b - by[a].b);
+  $("statsBody").innerHTML = ids.map((id) => { const x = by[id];
+    return `<tr><td>${esc(name[id] || "?")}</td><td>${x.b}</td><td>${x.g}</td><td>${x.web}</td><td>${x.phone}</td><td>${x.walk}</td><td>${x.ns}${x.fin ? ` (${pct(x.ns, x.fin)})` : ""}</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="muted small" style="text-align:left">No bookings in this period yet.</td></tr>`;
+}
+$("statsDays").onchange = () => loadStats().catch(fail);
 
 // ---------- Applications ----------
 const STATUSES = ["new", "contacted", "approved", "rejected"];

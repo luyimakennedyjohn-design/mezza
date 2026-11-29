@@ -196,6 +196,16 @@ try {
   await h.screenshot({ path: path.join(shots, "5-host.png"), fullPage: true });
   step("Cafe Javas host sees only their booking, WhatsApp confirm link is correct, seats it (no Settings tab)");
 
+  // Admin stats panel
+  await a.goto(BASE + "/admin/", { waitUntil: "domcontentloaded" });
+  await a.locator("#statsBody tr", { hasText: "Cafe Javas Kololo" }).waitFor();
+  const cjRow = (await a.locator("#statsBody tr", { hasText: "Cafe Javas Kololo" }).innerText()).split(/\s+/);
+  assert.ok(await a.locator("#statsBody tr", { hasText: "Tera Crispy Chicken" }).count() === 1);
+  assert.match(await a.textContent("#kpis"), /Bookings/);
+  assert.ok(await a.locator("#bars div").count() === 30, "30 day bars");
+  await a.screenshot({ path: path.join(shots, "6-admin-stats.png"), fullPage: true });
+  step(`admin stats panel shows bookings per restaurant (${cjRow.join(" ")})`);
+
   // Admin can switch between restaurants on the host screen
   await a.goto(BASE + "/host/", { waitUntil: "domcontentloaded" });
   await a.locator("#rPick").waitFor();

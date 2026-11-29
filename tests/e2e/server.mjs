@@ -112,9 +112,10 @@ async function handle(req, res) {
   if (tbl && req.method === "GET" && RESOURCES[tbl[1]]) {
     const r = RESOURCES[tbl[1]];
     const where = [], params = [];
-    let order = "";
+    let order = "", page = "";
     for (const [k, v] of url.searchParams) {
       if (k === "select") continue;
+      if (k === "limit" || k === "offset") { page += ` ${k} ${parseInt(v, 10) || 0}`; continue; }
       if (k === "order") {
         order = " order by " + v.split(",").map((part) => {
           const [c, dir] = part.split(".");
@@ -128,7 +129,7 @@ async function handle(req, res) {
       params.push(rest.join("."));
       where.push(`t.${k} ${OPS[op]} $${params.length}`);
     }
-    const sql = `select coalesce(json_agg(q), '[]'::json) as r from (${r.sql}${where.length ? " where " + where.join(" and ") : ""}${order}) q`;
+    const sql = `select coalesce(json_agg(q), '[]'::json) as r from (${r.sql}${where.length ? " where " + where.join(" and ") : ""}${order}${page}) q`;
     try {
       const out = await asRole(token, (c) => c.query(sql, params));
       return send(res, 200, out.rows[0].r);
