@@ -175,7 +175,7 @@ export const db = () =>
     auth: { persistSession: false },
   });
 
-export const manageUrl = () => Deno.env.get("BOOKING_PAGE_URL") ?? "https://luyimakennedyjohn-design.github.io/mezza/book/";
+export const manageUrl = () => Deno.env.get("BOOKING_PAGE_URL") ?? "https://bookmezza.com/book/";
 
 /** Constant-time-ish shared-secret check for webhook / cron callers. */
 export function authorized(req: Request): boolean {
