@@ -25,7 +25,7 @@ The pages are plain static files (HTML, CSS and a little JavaScript), so any sta
   - *Managers* also change settings.
   - *Owners* also add owners.
   - *Platform admins* (rows in `platform_admins`) can do everything, for every restaurant.
-- **SMS** (optional): Supabase Edge Functions send texts through Africa's Talking (`supabase/functions/`). The `supabase/dashboard/` folder holds single-file copies for pasting into the dashboard editor (`npm run build:functions`).
+- **SMS** (optional): Supabase Edge Functions send texts through **Twilio** or **Africa's Talking**, whichever has secrets set (`supabase/functions/_shared/sms.ts` lists them). The `supabase/dashboard/` folder holds single-file copies for pasting into the dashboard editor (`npm run build:functions`).
 
 ## Setup
 
