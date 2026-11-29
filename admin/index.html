@@ -113,7 +113,9 @@ async function loadApps() {
 
 // ---------- Create ----------
 const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 60);
-const preview = () => ($("cPreview").textContent = new URL(`../book/?r=${$("cSlug").value || "…"}`, location.href).href);
+const preview = () => ($("cPreview").textContent = $("cSlug").value
+  ? new URL(`../book/?r=${$("cSlug").value}`, location.href).href
+  : "appears when you type a name");
 let slugTouched = false;
 $("cName").oninput = () => { if (!slugTouched) { $("cSlug").value = slugify($("cName").value); preview(); } };
 $("cSlug").oninput = () => { slugTouched = true; preview(); };
