@@ -23,6 +23,7 @@
 .rcard .body{padding:.8rem 1rem 1rem}
 .rcard h3{margin:0 0 .2rem;font-size:20px}
 .rcard .meta{font-size:14px;color:var(--muted)}
+.rcard .price{font-size:14px;font-weight:600;color:var(--green);margin-top:.15rem}
 .rcard .desc{font-size:14px;margin-top:.4rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .feat{display:inline-block;background:var(--amber);color:var(--ink);font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-bottom:.3rem}
 .cta{background:#fff;border:1px dashed var(--border);border-radius:var(--radius);padding:1.2rem;text-align:center;margin-top:1.5rem}
@@ -67,7 +68,8 @@ function card(r) {
   const meta = [r.cuisine, r.area].filter(Boolean).map(esc).join(" · ");
   return `<a class="rcard" href="book/?r=${encodeURIComponent(r.slug)}">${img}<div class="body">
     ${r.is_featured ? '<span class="feat">Featured</span>' : ""}
-    <h3>${esc(r.name)}</h3><div class="meta">${meta}${r.price_level ? " · " + price(r.price_level) : ""}</div>
+    <h3>${esc(r.name)}</h3><div class="meta">${meta}</div>
+    ${r.price_level ? `<div class="price">${price(r.price_level)}</div>` : ""}
     ${r.description ? `<p class="desc">${esc(r.description)}</p>` : ""}</div></a>`;
 }
 function render() {

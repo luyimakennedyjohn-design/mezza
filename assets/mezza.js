@@ -87,9 +87,9 @@
   }
   const localToIso = (tz, date, time) => new Date(`${date}T${time}:00${offsetFor(tz, date)}`).toISOString();
   const telHref = (p) => "tel:" + String(p || "").replace(/[^\d+]/g, "").replace(/^0/, "+256");
-  // Price band as words: "$" signs mean nothing in Uganda.
-  const PRICE = { 1: "Budget", 2: "Mid-range", 3: "Upscale", 4: "Fine dining" };
-  const price = (n) => (PRICE[n] ? esc(PRICE[n]) : "");
+  // Typical spend per person, in Uganda shillings.
+  const PRICE = { 1: "Under UGX 20k", 2: "UGX 20k–50k", 3: "UGX 50k–100k", 4: "Over UGX 100k" };
+  const price = (n) => (PRICE[n] ? esc(PRICE[n]) + " per person" : "");
 
   function toast(msg) {
     document.querySelectorAll(".toast").forEach((x) => x.remove());

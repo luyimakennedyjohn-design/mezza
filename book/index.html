@@ -120,7 +120,7 @@ function renderRestaurant() {
   const r = state.r;
   document.title = `Book a table at ${r.name} · Mezza`;
   $("rName").textContent = r.name;
-  $("rMeta").innerHTML = [r.cuisine, r.area].filter(Boolean).map(esc).join(" · ") + (r.price_level ? " · " + price(r.price_level) : "");
+  $("rMeta").innerHTML = [r.cuisine, r.area].filter(Boolean).map(esc).join(" · ") + (r.price_level ? `<br><b style="color:var(--green)">${price(r.price_level)}</b>` : "");
   $("rDesc").textContent = r.description || r.address || "";
   $("rImg").innerHTML = r.image_url ? `<img class="thumb" src="${esc(r.image_url)}" alt="">` : `<div class="thumb">${esc(r.name.charAt(0))}</div>`;
   show($("rCard"), true);
