@@ -285,6 +285,7 @@ $("tabSettings").onclick = () => selectTab("settings");
 
 // ---------- Bookings ----------
 async function loadTables() {
+  [S.info] = await select(`restaurants?select=name,phone,momo_number,address&id=eq.${S.r.id}`);
   S.tables = await select(`dining_tables?select=id,label,min_seats,max_seats,is_active&restaurant_id=eq.${S.r.id}&order=max_seats,label`);
   $("wTable").innerHTML = '<option value="">Best free table</option>' +
     S.tables.filter((t) => t.is_active).map((t) => `<option value="${t.id}">${esc(t.label)} (${t.min_seats}–${t.max_seats})</option>`).join("");
@@ -305,6 +306,34 @@ const ACTIONS = {
 };
 const LABEL = { pending: "Awaiting deposit", confirmed: "Confirmed", seated: "Seated", completed: "Done", no_show: "No-show", cancelled: "Cancelled", expired: "Hold lapsed" };
 const SOURCE = { web: "Online", walk_in: "Walk-in", phone: "Phone", whatsapp: "WhatsApp" };
+
+// ---------- WhatsApp messages (sent by staff from the restaurant's own WhatsApp) ----------
+function waFor(r) {
+  if (!r.guest_phone || r.source === "walk_in") return null;
+  const info = S.info || S.r, name = info.name;
+  const first = r.guest_name.trim().split(/\s+/)[0];
+  const people = r.party_size === 1 ? "1 person" : `${r.party_size} people`;
+  const time = fmtTime(tz(), r.starts_at);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: tz(), weekday: "short", day: "numeric", month: "short" }).format(new Date(r.starts_at));
+  const link = new URL(`../book/?code=${r.code}`, location.href).href;
+  const isToday = localDate(tz(), new Date(r.starts_at)) === localDate(tz());
+  let label, text;
+  if (r.status === "pending" && r.deposit_status === "due") {
+    label = "WhatsApp deposit";
+    text = `Hi ${first}, we're holding a table for ${people} at ${name} on ${day} at ${time}. ` +
+           `To confirm, please send ${ugx(r.deposit_ugx)} by Mobile Money to ${info.momo_number || info.phone}, reference ${r.code}. Booking: ${link}`;
+  } else if (r.status === "confirmed" && isToday) {
+    label = "WhatsApp reminder";
+    text = `Hi ${first}, a reminder of your table for ${people} at ${name} today at ${time}. See you soon! Can't make it? ${link}`;
+  } else if (r.status === "confirmed") {
+    label = "WhatsApp confirm";
+    text = `Hi ${first}, your table for ${people} at ${name} is confirmed for ${day} at ${time}. Booking code ${r.code}. To view or cancel: ${link}`;
+  } else if (r.status === "cancelled") {
+    label = "WhatsApp cancel note";
+    text = `Hi ${first}, your booking at ${name} on ${day} at ${time} (code ${r.code}) has been cancelled. We hope to see you another time!`;
+  } else return null;
+  return { label, href: `https://wa.me/${r.guest_phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}` };
+}
 function renderDay() {
   const rows = S.rows.filter((r) => S.filter === "all" || ACTIVE.includes(r.status) || r.status === "no_show");
   const live = S.rows.filter((r) => ACTIVE.includes(r.status));
@@ -315,6 +344,8 @@ function renderDay() {
   if (!rows.length) { $("list").innerHTML = `<div class="empty">No ${S.filter === "active" ? "active " : ""}bookings for this day.</div>`; return; }
   $("list").innerHTML = rows.map((r) => {
     const acts = (ACTIONS[r.status] || []).map(([s, l, c]) => `<button class="btn sm ${c}" data-id="${r.id}" data-s="${s}">${l}</button>`);
+    const wa = waFor(r);
+    if (wa) acts.push(`<a class="btn sm wa" href="${esc(wa.href)}" target="_blank" rel="noopener">${wa.label}</a>`);
     if (r.deposit_status === "due" && ["pending", "expired"].includes(r.status))
       acts.unshift(`<button class="btn sm amber" data-id="${r.id}" data-dep="1">Deposit received</button>`);
     const phone = r.guest_phone ? ` · <a href="tel:${esc(r.guest_phone)}">${esc(r.guest_phone.replace(/^\+256/, "0"))}</a>` : "";

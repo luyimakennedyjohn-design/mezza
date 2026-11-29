@@ -37,6 +37,7 @@ input:focus,textarea:focus,select:focus,.chip:focus-visible,.btn:focus-visible{o
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--border)}
 .btn.amber{background:var(--amber);color:var(--ink)}.btn.blue{background:var(--blue)}.btn.grey{background:#777}.btn.red{background:var(--red)}
 .btn.wa{background:#1f8f4e}
+a.btn{display:inline-flex;align-items:center;justify-content:center}
 .btn.sm{min-height:36px;padding:6px 10px;font-size:13px}
 .btn:disabled{opacity:.55;cursor:wait}
 .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}

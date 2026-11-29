@@ -184,10 +184,17 @@ try {
   const row = h.locator(".bk", { hasText: "Brian K" });
   await row.waitFor();
   assert.equal(await h.locator(".bk", { hasText: "Aisha" }).count(), 0, "Tera's booking not visible to Cafe Javas host");
+  await h.screenshot({ path: path.join(shots, "5a-host-whatsapp.png") });
+  const wa = row.locator("a.wa");
+  assert.equal((await wa.textContent()).trim(), "WhatsApp confirm");
+  const waHref = await wa.getAttribute("href");
+  assert.match(waHref, /^https:\/\/wa\.me\/256701222333\?text=/);
+  const waText = decodeURIComponent(waHref.split("text=")[1]);
+  assert.match(waText, /^Hi Brian, your table for 4 people at Cafe Javas Kololo is confirmed for .+ Booking code [A-Z2-9]{6}\. To view or cancel: http.+\/book\/\?code=/);
   await row.locator("button", { hasText: "Seat" }).click();
   await h.locator(".bk.seated", { hasText: "Brian K" }).waitFor();
   await h.screenshot({ path: path.join(shots, "5-host.png"), fullPage: true });
-  step("Cafe Javas host sees only their booking and seats it (no Settings tab)");
+  step("Cafe Javas host sees only their booking, WhatsApp confirm link is correct, seats it (no Settings tab)");
 
   // Admin can switch between restaurants on the host screen
   await a.goto(BASE + "/host/", { waitUntil: "domcontentloaded" });
