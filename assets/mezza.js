@@ -87,7 +87,9 @@
   }
   const localToIso = (tz, date, time) => new Date(`${date}T${time}:00${offsetFor(tz, date)}`).toISOString();
   const telHref = (p) => "tel:" + String(p || "").replace(/[^\d+]/g, "").replace(/^0/, "+256");
-  const price = (n) => (n ? '<b style="color:var(--ink)">' + "$".repeat(n) + '</b><span style="opacity:.3">' + "$".repeat(4 - n) + "</span>" : "");
+  // Price band as words: "$" signs mean nothing in Uganda.
+  const PRICE = { 1: "Budget", 2: "Mid-range", 3: "Upscale", 4: "Fine dining" };
+  const price = (n) => (PRICE[n] ? esc(PRICE[n]) : "");
 
   function toast(msg) {
     document.querySelectorAll(".toast").forEach((x) => x.remove());
