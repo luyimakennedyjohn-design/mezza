@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>Mezza for restaurants</title>
+<link rel="manifest" href="/host/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/assets/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="/assets/icons/host-apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mezza Host">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d2b24">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
@@ -100,6 +107,13 @@ table.t input{padding:8px}
 
   <!-- Settings -->
   <section id="viewSettings" hidden>
+    <div class="card">
+      <div class="row"><h2 style="flex:1;margin:0">Your results</h2>
+        <select id="ownDays" aria-label="Period" style="width:auto"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
+      <p class="small muted">Bookings made in this period. No-shows count once the table time has passed.</p>
+      <div class="stats" id="ownStats" style="margin:.7rem 0 0"></div>
+      <p class="small" id="ownNote" style="margin-top:.6rem"></p>
+    </div>
     <div class="card">
       <h2>Your booking page</h2>
       <p class="small muted">Share this link on Instagram, WhatsApp and Google Maps.</p>
@@ -424,8 +438,28 @@ async function loadSettings() {
   $("dPublished").checked = R.is_published;
   set("rMaxParty", R.max_party); set("rDays", R.max_days_ahead); set("rLead", R.min_lead_minutes);
   set("rDepParty", R.deposit_min_party); set("rDepUgx", R.deposit_ugx); set("rHold", R.hold_minutes);
-  await Promise.all([loadTables().then(renderTables), loadHours(), loadClosures(), loadTeam()]);
+  await Promise.all([loadTables().then(renderTables), loadHours(), loadClosures(), loadTeam(), loadOwnStats()]);
 }
+async function loadOwnStats() {
+  const days = +$("ownDays").value, today = localDate(tz());
+  const from = localToIso(tz(), addDays(today, -(days - 1)), "00:00"), to = localToIso(tz(), addDays(today, 1), "00:00");
+  const rows = await select(`reservations?select=status,source,party_size&restaurant_id=eq.${S.r.id}` +
+    `&created_at=gte.${encodeURIComponent(from)}&created_at=lt.${encodeURIComponent(to)}&limit=5000`);
+  const LIVE = ["pending", "confirmed", "seated", "completed"];
+  const live = rows.filter((r) => LIVE.includes(r.status));
+  const booked = live.filter((r) => r.source !== "walk_in");
+  const online = booked.filter((r) => r.source === "web").length;
+  const fin = rows.filter((r) => ["seated", "completed", "no_show"].includes(r.status) && r.source !== "walk_in").length;
+  const ns = rows.filter((r) => r.status === "no_show").length;
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
+  const box = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  $("ownStats").innerHTML = box(booked.length, "Bookings") + box(live.reduce((n, r) => n + r.party_size, 0), "Guests") +
+    box(online, "Booked online") + box(pct(ns, fin), "No-shows");
+  $("ownNote").textContent = online
+    ? `${online} table${online === 1 ? "" : "s"} booked online, without a single phone call. Share your booking link to get more.`
+    : "Share your booking link below on Instagram, WhatsApp and your table cards to start getting online bookings.";
+}
+$("ownDays").onchange = () => loadOwnStats().catch(fail);
 $("copyLink").onclick = () => { navigator.clipboard.writeText($("pageLink").value).then(() => toast("Link copied"), () => $("pageLink").select()); };
 
 async function saveRestaurant(patch, errEl, okMsg) {

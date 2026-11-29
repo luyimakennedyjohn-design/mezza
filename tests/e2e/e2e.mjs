@@ -51,6 +51,9 @@ try {
   const d = await page(phone);
   await d.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await d.locator(".rcard", { hasText: "Tera Crispy Chicken" }).waitFor();
+  const man = await d.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+  assert.equal(man.short_name, "Mezza");
+  for (const ic of man.icons) assert.equal((await d.request.get(new URL(ic.src, BASE).href)).status(), 200, ic.src);
   await d.fill("#q", "sushi");
   await d.click("#searchForm button");
   await d.locator("#empty", { hasText: "No restaurants match" }).waitFor();
@@ -205,6 +208,16 @@ try {
   assert.ok(await a.locator("#bars div").count() === 30, "30 day bars");
   await a.screenshot({ path: path.join(shots, "6-admin-stats.png"), fullPage: true });
   step(`admin stats panel shows bookings per restaurant (${cjRow.join(" ")})`);
+
+  // Owner sees their own results in Settings
+  const o2 = await page(await context(devices["iPad (gen 7) landscape"]));
+  await signIn(o2, BASE + "/host/", "owner@javas.test");
+  await o2.click("#tabSettings");
+  await o2.locator("#ownStats .stat").first().waitFor();
+  const own = await o2.textContent("#ownStats");
+  assert.match(own, /^1Bookings4Guests1Booked online0%No-shows$/, own);
+  assert.match(await o2.textContent("#ownNote"), /1 table booked online/);
+  step("owner sees their own results in Settings: " + own);
 
   // Admin can switch between restaurants on the host screen
   await a.goto(BASE + "/host/", { waitUntil: "domcontentloaded" });

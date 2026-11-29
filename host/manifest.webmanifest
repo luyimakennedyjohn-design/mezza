@@ -1,0 +1,14 @@
+{
+  "name": "Mezza Host: restaurant bookings",
+  "short_name": "Mezza Host",
+  "start_url": "/host/",
+  "scope": "/host/",
+  "display": "standalone",
+  "background_color": "#faf6ef",
+  "theme_color": "#1d2b24",
+  "icons": [
+    { "src": "/assets/icons/host-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icons/host-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/icons/host-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
