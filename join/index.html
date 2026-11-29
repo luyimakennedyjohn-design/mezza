@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>List your restaurant · Mezza</title>
+<meta name="theme-color" content="#1d2b24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/mezza.css">
+<style>.perks{list-style:none;display:grid;gap:.5rem;margin:.8rem 0 0}.perks li::before{content:"✓ ";color:var(--green);font-weight:700}</style>
+</head>
+<body>
+<header class="topbar"><a class="logo" href="../">mez<span>za</span></a><span class="spacer"></span><a class="link" href="../host/">Restaurant login</a></header>
+<main class="wrap narrow">
+  <div class="card">
+    <h2>Take bookings online with Mezza</h2>
+    <ul class="perks">
+      <li>Your own booking page that guests can open from Instagram, WhatsApp or Google</li>
+      <li>No double bookings: the system picks the right table automatically</li>
+      <li>Mobile Money deposits for big groups to cut no-shows</li>
+      <li>A simple screen for your host stand, on any phone or tablet</li>
+    </ul>
+  </div>
+  <form class="card" id="form" novalidate>
+    <h2>Tell us about your restaurant</h2>
+    <p class="small muted">We'll call you to set things up.</p>
+    <label for="rName">Restaurant name</label><input id="rName" maxlength="100" required>
+    <label for="area">Area (e.g. Kololo, Ntinda, Entebbe)</label><input id="area" maxlength="80">
+    <label for="cName">Your name</label><input id="cName" maxlength="80" autocomplete="name" required>
+    <label for="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" required>
+    <label for="email">Email (optional)</label><input id="email" type="email" autocomplete="email">
+    <label for="msg">Anything else? (number of tables, opening hours…)</label><textarea id="msg" maxlength="1000"></textarea>
+    <div class="error" id="err" role="alert" hidden></div>
+    <button class="btn block" id="send">Send</button>
+  </form>
+  <div class="card center" id="done" hidden>
+    <h2>Thank you!</h2>
+    <p>We've got your details and will be in touch within a few days.</p>
+    <a class="btn ghost" href="../" style="margin-top:1rem">Back to Mezza</a>
+  </div>
+</main>
+<script src="../assets/config.js"></script>
+<script src="../assets/mezza.js"></script>
+<script>
+"use strict";
+const { $, show, friendly, rpc } = Mezza;
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault(); show($("err"), false);
+  if ($("rName").value.trim().length < 2) { $("err").textContent = "Please enter the restaurant's name."; return show($("err"), true); }
+  if ($("cName").value.trim().length < 2) { $("err").textContent = "Please enter your name."; return show($("err"), true); }
+  $("send").disabled = true;
+  try {
+    await rpc("submit_application", { p_restaurant_name: $("rName").value, p_area: $("area").value || null,
+      p_contact_name: $("cName").value, p_phone: $("phone").value, p_email: $("email").value || null,
+      p_message: $("msg").value || null }, { auth: false });
+    show($("form"), false); show($("done"), true);
+  } catch (ex) { $("err").textContent = friendly(ex); show($("err"), true); }
+  finally { $("send").disabled = false; }
+});
+</script>
+</body>
+</html>

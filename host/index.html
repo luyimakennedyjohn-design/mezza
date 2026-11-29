@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Mezza for restaurants</title>
+<meta name="theme-color" content="#1d2b24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/mezza.css">
+<style>
+.topbar select{width:auto;max-width:220px;background:#2a3a32;color:#fff;border-color:#3d5045;min-height:40px;padding:6px 10px}
+.topbar button{min-height:40px;padding:6px 12px;border:1px solid #3d5045;border-radius:8px;background:#2a3a32;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
+.daynav{display:flex;gap:.4rem;align-items:center;margin-bottom:1rem}
+.daynav input{width:auto;flex:1;max-width:200px}
+.daynav button{min-width:44px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-bottom:1rem}
+.stat{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:.6rem;text-align:center}
+.stat b{display:block;font:700 30px "Fraunces",Georgia,serif;color:var(--green);line-height:1}
+.stat span{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.list{display:flex;flex-direction:column;gap:6px}
+.bk{background:#fff;border:1px solid var(--border);border-left:5px solid var(--ok);border-radius:10px;padding:.6rem .8rem;display:grid;grid-template-columns:78px 1fr auto;gap:.6rem;align-items:center}
+.bk.pending{border-left-color:var(--amber)}.bk.seated{border-left-color:var(--blue)}
+.bk.completed,.bk.cancelled,.bk.no_show,.bk.expired{border-left-color:#bbb;opacity:.6}
+.bk .time{font:700 24px "Fraunces",Georgia,serif;line-height:1}
+.bk .time small{display:block;font:600 12px system-ui,sans-serif;color:var(--muted)}
+.bk .meta{font-size:13px;color:var(--muted)}
+.bk .notes{font-size:13px;background:#fff8ec;padding:2px 6px;margin-top:3px;display:inline-block;border-radius:4px}
+.acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.empty{text-align:center;color:var(--muted);padding:2rem;background:#fff;border:1px dashed var(--border);border-radius:var(--radius)}
+.filter{display:flex;gap:4px;margin-left:auto}
+.filter button{min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font:600 13px system-ui,sans-serif;cursor:pointer}
+.filter button[aria-pressed=true]{background:var(--ink);color:#fff}
+dialog{border:0;border-radius:var(--radius);padding:1rem;width:min(440px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+table.t{width:100%;border-collapse:collapse}
+table.t td,table.t th{padding:4px 3px;text-align:left;font-size:14px;vertical-align:middle}
+table.t th{font-size:12px;color:var(--muted);font-weight:600}
+table.t input{padding:8px}
+.hours td:first-child{width:90px;font-weight:600}
+@media(max-width:620px){.bk{grid-template-columns:62px 1fr}.acts{grid-column:1/-1;justify-content:flex-start}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="../">mez<span>za</span></a>
+  <select id="rPick" aria-label="Restaurant" hidden></select>
+  <span id="rOnly" style="font-weight:700"></span>
+  <span class="spacer"></span>
+  <a class="link" id="adminLink" href="../admin/" hidden>Admin</a>
+  <button id="logout" hidden>Sign out</button>
+</header>
+
+<!-- ===== LOGIN ===== -->
+<main class="wrap narrow" id="loginView" hidden>
+  <form class="card" id="loginForm" style="margin-top:2rem">
+    <h2>Restaurant sign-in</h2>
+    <p class="small muted">For restaurant staff. Guests don't need an account.</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <div class="error" id="loginError" hidden></div>
+    <button class="btn block" id="loginBtn">Sign in</button>
+    <p class="small muted" style="margin-top:1rem">New restaurant? <a href="../join/">Apply to join Mezza</a>.</p>
+  </form>
+</main>
+
+<!-- ===== APP ===== -->
+<main class="wrap" id="appView" hidden>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabBookings" aria-selected="true">Bookings</button>
+    <button role="tab" id="tabSettings" aria-selected="false" hidden>Settings</button>
+  </div>
+
+  <!-- Bookings -->
+  <section id="viewBookings">
+    <div class="daynav">
+      <button class="btn ghost" id="prevDay" aria-label="Previous day">‹</button>
+      <input type="date" id="day" aria-label="Day">
+      <button class="btn ghost" id="nextDay" aria-label="Next day">›</button>
+      <button class="btn ghost" id="todayBtn">Today</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sBookings">0</b><span>Bookings</span></div>
+      <div class="stat"><b id="sCovers">0</b><span>Guests expected</span></div>
+      <div class="stat"><b id="sSeated">0</b><span>Seated now</span></div>
+      <div class="stat"><b id="sDeposits">0</b><span>Deposits due</span></div>
+    </div>
+    <div class="row" style="margin-bottom:1rem">
+      <button class="btn blue" id="walkInBtn">+ Walk-in</button>
+      <button class="btn ghost" id="phoneBtn">+ Phone booking</button>
+      <div class="filter" role="group" aria-label="Filter">
+        <button aria-pressed="true" data-f="active">Active</button>
+        <button aria-pressed="false" data-f="all">All</button>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+    <p class="small muted center" style="margin-top:1rem">Updates every 20 seconds · <span id="updated"></span></p>
+  </section>
+
+  <!-- Settings -->
+  <section id="viewSettings" hidden>
+    <div class="card">
+      <h2>Your booking page</h2>
+      <p class="small muted">Share this link on Instagram, WhatsApp and Google Maps.</p>
+      <div class="row" style="margin-top:.5rem"><input id="pageLink" readonly style="flex:1"><button class="btn sm" id="copyLink">Copy</button></div>
+      <p class="small" style="margin-top:.6rem">Status: <span class="badge" id="pubBadge"></span></p>
+    </div>
+
+    <form class="card" id="detailsForm">
+      <h2>Restaurant details</h2>
+      <label for="dName">Name</label><input id="dName" maxlength="100">
+      <div class="grid2">
+        <div><label for="dArea">Area</label><input id="dArea" maxlength="80" placeholder="e.g. Kololo"></div>
+        <div><label for="dCuisine">Cuisine</label><input id="dCuisine" maxlength="80" placeholder="e.g. Ugandan, Grill"></div>
+      </div>
+      <label for="dAddress">Address</label><input id="dAddress" maxlength="200">
+      <label for="dDesc">Short description</label><textarea id="dDesc" maxlength="500"></textarea>
+      <div class="grid2">
+        <div><label for="dPrice">Price level</label><select id="dPrice"><option value="">Not set</option><option value="1">$ Budget</option><option value="2">$$ Moderate</option><option value="3">$$$ Upscale</option><option value="4">$$$$ Fine dining</option></select></div>
+        <div><label for="dImage">Photo link (https://…)</label><input id="dImage" type="url" placeholder="https://"></div>
+      </div>
+      <div class="grid3">
+        <div><label for="dPhone">Phone</label><input id="dPhone" type="tel"></div>
+        <div><label for="dWhatsapp">WhatsApp</label><input id="dWhatsapp" type="tel"></div>
+        <div><label for="dMomo">MoMo number</label><input id="dMomo" type="tel"></div>
+      </div>
+      <label style="margin-top:1rem"><input type="checkbox" id="dPublished"> Show on Mezza and accept online bookings</label>
+      <div class="error" id="detailsError" hidden></div>
+      <button class="btn block">Save details</button>
+    </form>
+
+    <form class="card" id="rulesForm">
+      <h2>Booking rules</h2>
+      <div class="grid3">
+        <div><label for="rMaxParty">Largest online party</label><input id="rMaxParty" type="number" min="1" max="100"></div>
+        <div><label for="rDays">Book up to (days ahead)</label><input id="rDays" type="number" min="0" max="365"></div>
+        <div><label for="rLead">Minimum notice (minutes)</label><input id="rLead" type="number" min="0" max="1440"></div>
+      </div>
+      <h3>Deposit for big groups</h3>
+      <div class="grid3">
+        <div><label for="rDepParty">From party size</label><input id="rDepParty" type="number" min="1" placeholder="No deposit"></div>
+        <div><label for="rDepUgx">Amount (UGX)</label><input id="rDepUgx" type="number" min="0" step="1000"></div>
+        <div><label for="rHold">Hold table (minutes)</label><input id="rHold" type="number" min="5" max="1440"></div>
+      </div>
+      <p class="small muted" style="margin-top:.4rem">Leave "From party size" empty for no deposits.</p>
+      <div class="error" id="rulesError" hidden></div>
+      <button class="btn block">Save rules</button>
+    </form>
+
+    <div class="card">
+      <h2>Tables</h2>
+      <p class="small muted">Online bookings use the smallest free table that fits. "Min" stops small parties taking big tables.</p>
+      <table class="t" style="margin-top:.6rem"><thead><tr><th>Name</th><th>Min</th><th>Max</th><th>In use</th><th></th></tr></thead>
+        <tbody id="tablesBody"></tbody></table>
+      <button class="btn ghost sm" id="addTable" style="margin-top:.6rem">+ Add table</button>
+    </div>
+
+    <form class="card" id="hoursForm">
+      <h2>Opening hours for bookings</h2>
+      <table class="t hours"><thead><tr><th>Day</th><th>Open</th><th>First seating</th><th>Last seating</th></tr></thead><tbody id="hoursBody"></tbody></table>
+      <div class="grid2">
+        <div><label for="hSlot">Times offered every</label><select id="hSlot"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></div>
+        <div><label for="hDur">Table kept for</label><select id="hDur"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="150">2½ hours</option><option value="180">3 hours</option></select></div>
+      </div>
+      <div class="notice" id="hoursNote" hidden></div>
+      <div class="error" id="hoursError" hidden></div>
+      <button class="btn block">Save hours</button>
+    </form>
+
+    <div class="card">
+      <h2>Closed days</h2>
+      <p class="small muted">Holidays or private events: no online bookings on these days.</p>
+      <div class="list" id="closuresList" style="margin:.6rem 0"></div>
+      <form class="row" id="closureForm"><input type="date" id="cDate" required style="width:auto"><input id="cReason" placeholder="Reason (optional)" style="flex:1;min-width:140px"><button class="btn sm">Add</button></form>
+    </div>
+
+    <div class="card">
+      <h2>Team</h2>
+      <p class="small muted"><b>Hosts</b> run bookings. <b>Managers</b> can also change settings. <b>Owners</b> can add other owners.</p>
+      <div class="list" id="teamList" style="margin:.6rem 0"></div>
+      <form class="row" id="memberForm"><input id="mEmail" type="email" placeholder="Staff email" required style="flex:1;min-width:160px">
+        <select id="mRole" style="width:auto"><option value="host">Host</option><option value="manager">Manager</option><option value="owner">Owner</option></select>
+        <button class="btn sm">Add</button></form>
+      <p class="small muted" style="margin-top:.5rem">The person needs a Mezza login first. Ask the Mezza team to create one.</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="walkInDlg">
+  <form method="dialog" id="walkInForm">
+    <h2>Seat a walk-in</h2>
+    <div class="grid2">
+      <div><label for="wParty">People</label><input id="wParty" type="number" min="1" max="100" value="2" required></div>
+      <div><label for="wTable">Table</label><select id="wTable"></select></div>
+    </div>
+    <label for="wName">Name (optional)</label><input id="wName" placeholder="Walk-in">
+    <div class="error" id="wError" hidden></div>
+    <div class="row" style="margin-top:1rem"><button class="btn blue" value="ok">Seat now</button><button class="btn ghost" value="cancel" formnovalidate>Close</button></div>
+  </form>
+</dialog>
+<dialog id="phoneDlg">
+  <form method="dialog" id="phoneForm">
+    <h2>Phone / WhatsApp booking</h2>
+    <div class="grid2">
+      <div><label for="pDate">Date</label><input id="pDate" type="date" required></div>
+      <div><label for="pTime">Time</label><input id="pTime" type="time" step="900" required></div>
+      <div><label for="pParty">People</label><input id="pParty" type="number" min="1" max="100" value="2" required></div>
+      <div><label for="pSource">Came via</label><select id="pSource"><option value="phone">Phone call</option><option value="whatsapp">WhatsApp</option></select></div>
+    </div>
+    <label for="pName">Guest name</label><input id="pName" required>
+    <label for="pPhone">Guest phone</label><input id="pPhone" type="tel" placeholder="07XX XXX XXX">
+    <label for="pNotes">Notes</label><input id="pNotes">
+    <div class="error" id="pError" hidden></div>
+    <div class="row" style="margin-top:1rem"><button class="btn" value="ok">Save booking</button><button class="btn ghost" value="cancel" formnovalidate>Close</button></div>
+  </form>
+</dialog>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/mezza.js"></script>
+<script>
+"use strict";
+const { $, esc, ugx, show, friendly, rpc, select, toast, localDate, fmtTime, addDays, localToIso } = Mezza;
+const S = { list: [], r: null, rows: [], tables: [], filter: "active", day: null, timer: null };
+const tz = () => (S.r && S.r.timezone) || "Africa/Kampala";
+const canManage = () => S.r && ["owner", "manager", "admin"].includes(S.r.role);
+const DAYS = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [0, "Sun"]];
+
+function fail(ex) {
+  if (String(ex.message).includes("session_expired")) { toLogin(friendly(ex)); return; }
+  toast(friendly(ex));
+}
+
+// ---------- Auth ----------
+function toLogin(msg) {
+  clearInterval(S.timer);
+  show($("appView"), false); show($("loginView"), true);
+  show($("logout"), false); show($("rPick"), false); show($("adminLink"), false); $("rOnly").textContent = "";
+  if (msg) { $("loginError").textContent = msg; show($("loginError"), true); }
+}
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); show($("loginError"), false); $("loginBtn").disabled = true;
+  try { await Mezza.signIn($("email").value, $("password").value); $("password").value = ""; await start(); }
+  catch (ex) { $("loginError").textContent = friendly(ex); show($("loginError"), true); }
+  finally { $("loginBtn").disabled = false; }
+});
+$("logout").onclick = () => { Mezza.signOut(); toLogin(); };
+
+// ---------- Restaurant selection ----------
+async function start() {
+  try { S.list = await rpc("my_restaurants"); }
+  catch (ex) { Mezza.signOut(); return toLogin(friendly(ex)); }
+  if (!S.list.length) { Mezza.signOut(); return toLogin("This login isn't linked to a restaurant yet. Ask the Mezza team to add you."); }
+  show($("loginView"), false); show($("appView"), true); show($("logout"), true);
+  show($("adminLink"), S.list.some((r) => r.role === "admin"));
+  const want = new URLSearchParams(location.search).get("r") || localStorage.getItem("mezzaRestaurant");
+  const pick = S.list.find((r) => r.id === want || r.slug === want) || S.list[0];
+  if (S.list.length > 1) {
+    $("rPick").innerHTML = S.list.map((r) => `<option value="${r.id}">${esc(r.name)}${r.is_published ? "" : " (hidden)"}</option>`).join("");
+    show($("rPick"), true); $("rOnly").textContent = "";
+  } else { $("rOnly").textContent = pick.name; }
+  await useRestaurant(pick.id);
+}
+$("rPick").onchange = () => useRestaurant($("rPick").value);
+async function useRestaurant(id) {
+  S.r = S.list.find((r) => r.id === id);
+  localStorage.setItem("mezzaRestaurant", id);
+  $("rPick").value = id;
+  show($("tabSettings"), canManage());
+  selectTab("bookings");
+  S.day = localDate(tz()); $("day").value = S.day;
+  await loadTables();
+  await loadDay();
+  clearInterval(S.timer);
+  S.timer = setInterval(() => { if (!document.hidden && !$("viewBookings").hidden) loadDay().catch(() => {}); }, 20000);
+}
+function selectTab(which) {
+  $("tabBookings").setAttribute("aria-selected", String(which === "bookings"));
+  $("tabSettings").setAttribute("aria-selected", String(which === "settings"));
+  show($("viewBookings"), which === "bookings"); show($("viewSettings"), which === "settings");
+  if (which === "settings") loadSettings().catch(fail);
+}
+$("tabBookings").onclick = () => { selectTab("bookings"); loadDay().catch(fail); };
+$("tabSettings").onclick = () => selectTab("settings");
+
+// ---------- Bookings ----------
+async function loadTables() {
+  S.tables = await select(`dining_tables?select=id,label,min_seats,max_seats,is_active&restaurant_id=eq.${S.r.id}&order=max_seats,label`);
+  $("wTable").innerHTML = '<option value="">Best free table</option>' +
+    S.tables.filter((t) => t.is_active).map((t) => `<option value="${t.id}">${esc(t.label)} (${t.min_seats}–${t.max_seats})</option>`).join("");
+}
+async function loadDay() {
+  const from = localToIso(tz(), S.day, "00:00"), to = localToIso(tz(), addDays(S.day, 1), "00:00");
+  S.rows = await select(`reservations?select=*,dining_tables(label)&restaurant_id=eq.${S.r.id}` +
+    `&starts_at=gte.${encodeURIComponent(from)}&starts_at=lt.${encodeURIComponent(to)}&order=starts_at,created_at`);
+  renderDay();
+  $("updated").textContent = "last updated " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+const ACTIVE = ["pending", "confirmed", "seated"];
+const ACTIONS = {
+  pending: [["confirmed", "Confirm", "ok"], ["cancelled", "Cancel", "grey"]],
+  confirmed: [["seated", "Seat", "blue"], ["no_show", "No-show", "grey"], ["cancelled", "Cancel", "grey"]],
+  seated: [["completed", "Done / free table", ""]],
+  no_show: [["seated", "Arrived late, seat", "blue"]],
+};
+const LABEL = { pending: "Awaiting deposit", confirmed: "Confirmed", seated: "Seated", completed: "Done", no_show: "No-show", cancelled: "Cancelled", expired: "Hold lapsed" };
+const SOURCE = { web: "Online", walk_in: "Walk-in", phone: "Phone", whatsapp: "WhatsApp" };
+function renderDay() {
+  const rows = S.rows.filter((r) => S.filter === "all" || ACTIVE.includes(r.status) || r.status === "no_show");
+  const live = S.rows.filter((r) => ACTIVE.includes(r.status));
+  $("sBookings").textContent = live.filter((r) => r.source !== "walk_in").length;
+  $("sCovers").textContent = live.reduce((n, r) => n + r.party_size, 0);
+  $("sSeated").textContent = S.rows.filter((r) => r.status === "seated").reduce((n, r) => n + r.party_size, 0);
+  $("sDeposits").textContent = S.rows.filter((r) => r.deposit_status === "due" && r.status === "pending").length;
+  if (!rows.length) { $("list").innerHTML = `<div class="empty">No ${S.filter === "active" ? "active " : ""}bookings for this day.</div>`; return; }
+  $("list").innerHTML = rows.map((r) => {
+    const acts = (ACTIONS[r.status] || []).map(([s, l, c]) => `<button class="btn sm ${c}" data-id="${r.id}" data-s="${s}">${l}</button>`);
+    if (r.deposit_status === "due" && ["pending", "expired"].includes(r.status))
+      acts.unshift(`<button class="btn sm amber" data-id="${r.id}" data-dep="1">Deposit received</button>`);
+    const phone = r.guest_phone ? ` · <a href="tel:${esc(r.guest_phone)}">${esc(r.guest_phone.replace(/^\+256/, "0"))}</a>` : "";
+    const dep = r.deposit_status !== "none" ? ` <span class="badge ${r.deposit_status}">Deposit ${esc(r.deposit_status)} ${ugx(r.deposit_ugx)}</span>` : "";
+    const t = fmtTime(tz(), r.starts_at);
+    return `<div class="bk ${r.status}">
+      <div class="time">${t.replace(/\s?[AP]M/i, "")}<small>${t.slice(-2)} · ${esc(r.dining_tables ? r.dining_tables.label : "")}</small></div>
+      <div><b>${esc(r.guest_name)}</b> · ${r.party_size} ppl <span class="badge ${r.status}">${LABEL[r.status] || r.status}</span>${dep}
+        <div class="meta">${SOURCE[r.source] || r.source} · ${esc(r.code)}${phone}</div>
+        ${r.notes ? `<div class="notes">${esc(r.notes)}</div>` : ""}</div>
+      <div class="acts">${acts.join("")}</div></div>`;
+  }).join("");
+}
+$("list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  const row = S.rows.find((r) => r.id === b.dataset.id);
+  b.disabled = true;
+  try {
+    if (b.dataset.dep) {
+      const ref = prompt(`MoMo transaction ID for ${row.guest_name}'s ${ugx(row.deposit_ugx)} deposit (optional):`, "");
+      if (ref === null) { b.disabled = false; return; }
+      await rpc("staff_mark_deposit_paid", { p_reservation: row.id, p_ref: ref });
+      toast("Deposit recorded, booking confirmed");
+    } else {
+      if (b.dataset.s === "cancelled" && !confirm(`Cancel ${row.guest_name}'s booking?`)) { b.disabled = false; return; }
+      await rpc("staff_set_status", { p_reservation: row.id, p_status: b.dataset.s });
+      toast(`${row.guest_name}: ${LABEL[b.dataset.s]}`);
+    }
+    await loadDay();
+  } catch (ex) { fail(ex); b.disabled = false; }
+});
+$("walkInBtn").onclick = () => { show($("wError"), false); $("walkInDlg").showModal(); };
+$("walkInForm").addEventListener("submit", async (e) => {
+  if (e.submitter && e.submitter.value === "cancel") return;
+  e.preventDefault();
+  try {
+    await rpc("staff_seat_walk_in", { p_restaurant: S.r.id, p_party: +$("wParty").value, p_name: $("wName").value || "Walk-in", p_table: $("wTable").value || null });
+    $("walkInDlg").close(); $("wName").value = ""; toast("Walk-in seated");
+    S.day = localDate(tz()); $("day").value = S.day; await loadDay();
+  } catch (ex) { $("wError").textContent = friendly(ex); show($("wError"), true); }
+});
+$("phoneBtn").onclick = () => { show($("pError"), false); $("pDate").value = S.day; $("phoneDlg").showModal(); };
+$("phoneForm").addEventListener("submit", async (e) => {
+  if (e.submitter && e.submitter.value === "cancel") return;
+  e.preventDefault();
+  try {
+    await rpc("staff_create_reservation", { p_restaurant: S.r.id, p_starts_at: localToIso(tz(), $("pDate").value, $("pTime").value),
+      p_party: +$("pParty").value, p_name: $("pName").value, p_phone: $("pPhone").value || null, p_notes: $("pNotes").value || null, p_source: $("pSource").value });
+    $("phoneDlg").close(); toast("Booking saved");
+    ["pName", "pPhone", "pNotes"].forEach((id) => ($(id).value = ""));
+    S.day = $("pDate").value; $("day").value = S.day; await loadDay();
+  } catch (ex) { $("pError").textContent = friendly(ex); show($("pError"), true); }
+});
+function setDay(d) { S.day = d; $("day").value = d; loadDay().catch(fail); }
+$("day").onchange = () => $("day").value && setDay($("day").value);
+$("prevDay").onclick = () => setDay(addDays(S.day, -1));
+$("nextDay").onclick = () => setDay(addDays(S.day, 1));
+$("todayBtn").onclick = () => setDay(localDate(tz()));
+document.querySelectorAll(".filter button").forEach((b) => (b.onclick = () => {
+  S.filter = b.dataset.f;
+  document.querySelectorAll(".filter button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  renderDay();
+}));
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.r && !$("viewBookings").hidden) loadDay().catch(() => {}); });
+
+// ---------- Settings ----------
+let R = null;
+async function loadSettings() {
+  [R] = await select(`restaurants?select=*&id=eq.${S.r.id}`);
+  const link = new URL(`../book/?r=${R.slug}`, location.href).href;
+  $("pageLink").value = link;
+  $("pubBadge").textContent = R.is_published ? "Live on Mezza" : "Hidden"; $("pubBadge").className = "badge " + (R.is_published ? "" : "off");
+  const set = (id, v) => ($(id).value = v ?? "");
+  set("dName", R.name); set("dArea", R.area); set("dCuisine", R.cuisine); set("dAddress", R.address); set("dDesc", R.description);
+  set("dPrice", R.price_level); set("dImage", R.image_url); set("dPhone", R.phone); set("dWhatsapp", R.whatsapp); set("dMomo", R.momo_number);
+  $("dPublished").checked = R.is_published;
+  set("rMaxParty", R.max_party); set("rDays", R.max_days_ahead); set("rLead", R.min_lead_minutes);
+  set("rDepParty", R.deposit_min_party); set("rDepUgx", R.deposit_ugx); set("rHold", R.hold_minutes);
+  await Promise.all([loadTables().then(renderTables), loadHours(), loadClosures(), loadTeam()]);
+}
+$("copyLink").onclick = () => { navigator.clipboard.writeText($("pageLink").value).then(() => toast("Link copied"), () => $("pageLink").select()); };
+
+async function saveRestaurant(patch, errEl, okMsg) {
+  show(errEl, false);
+  try {
+    await rpc("staff_update_restaurant", { p_restaurant: S.r.id, p: patch });
+    toast(okMsg);
+    S.list = await rpc("my_restaurants"); S.r = S.list.find((r) => r.id === S.r.id);
+    if ($("rOnly").textContent) $("rOnly").textContent = S.r.name;
+    await loadSettings();
+  } catch (ex) { if (String(ex.message).includes("session_expired")) return fail(ex); errEl.textContent = friendly(ex); show(errEl, true); }
+}
+$("detailsForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  saveRestaurant({ name: $("dName").value, area: $("dArea").value, cuisine: $("dCuisine").value, address: $("dAddress").value,
+    description: $("dDesc").value, price_level: $("dPrice").value, image_url: $("dImage").value, phone: $("dPhone").value,
+    whatsapp: $("dWhatsapp").value, momo_number: $("dMomo").value, is_published: $("dPublished").checked }, $("detailsError"), "Details saved");
+});
+$("rulesForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const n = (id) => $(id).value.trim();
+  if ([n("rMaxParty"), n("rDays"), n("rLead"), n("rHold")].some((v) => v === "" || isNaN(v))) {
+    $("rulesError").textContent = "Please fill in every number (deposit fields can be empty)."; return show($("rulesError"), true);
+  }
+  saveRestaurant({ max_party: n("rMaxParty"), max_days_ahead: n("rDays"), min_lead_minutes: n("rLead"),
+    deposit_min_party: n("rDepParty"), deposit_ugx: n("rDepUgx") || "0", hold_minutes: n("rHold") }, $("rulesError"), "Rules saved");
+});
+
+function renderTables() {
+  $("tablesBody").innerHTML = S.tables.map((t) => tableRow(t)).join("") || '<tr><td colspan="5" class="muted small">No tables yet. Add your first one.</td></tr>';
+}
+function tableRow(t) {
+  return `<tr data-id="${t ? t.id : ""}"><td><input value="${esc(t ? t.label : "")}" maxlength="30" aria-label="Table name" placeholder="T1"></td>
+    <td><input type="number" min="1" value="${t ? t.min_seats : 1}" aria-label="Min seats" style="width:64px"></td>
+    <td><input type="number" min="1" value="${t ? t.max_seats : 4}" aria-label="Max seats" style="width:64px"></td>
+    <td><input type="checkbox" ${!t || t.is_active ? "checked" : ""} aria-label="In use"></td>
+    <td><button class="btn sm" data-save>Save</button></td></tr>`;
+}
+$("addTable").onclick = () => {
+  if (!S.tables.length) $("tablesBody").innerHTML = "";
+  $("tablesBody").insertAdjacentHTML("beforeend", tableRow(null));
+  $("tablesBody").lastElementChild.querySelector("input").focus();
+};
+$("tablesBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-save]"); if (!b) return;
+  const tr = b.closest("tr"), [label, min, max, active] = tr.querySelectorAll("input");
+  b.disabled = true;
+  try {
+    await rpc("staff_save_table", { p_restaurant: S.r.id, p_table: tr.dataset.id || null, p_label: label.value,
+      p_min: +min.value, p_max: +max.value, p_active: active.checked });
+    toast(`Table ${label.value} saved`);
+    await loadTables(); renderTables();
+  } catch (ex) { fail(ex); b.disabled = false; }
+});
+
+async function loadHours() {
+  const shifts = await select(`shifts?select=*&restaurant_id=eq.${S.r.id}&order=day_of_week,first_seating`);
+  const byDay = {};
+  shifts.forEach((s) => { (byDay[s.day_of_week] = byDay[s.day_of_week] || []).push(s); });
+  const multi = Object.values(byDay).some((a) => a.length > 1);
+  $("hoursNote").textContent = multi ? "Some days have more than one service. Saving here keeps one time range per day." : "";
+  show($("hoursNote"), multi);
+  $("hoursBody").innerHTML = DAYS.map(([d, name]) => {
+    const s = byDay[d] && byDay[d][0], last = byDay[d] && byDay[d][byDay[d].length - 1];
+    return `<tr data-d="${d}"><td>${name}</td><td><input type="checkbox" ${s ? "checked" : ""} aria-label="${name} open"></td>
+      <td><input type="time" value="${s ? s.first_seating.slice(0, 5) : "12:00"}" aria-label="${name} first seating"></td>
+      <td><input type="time" value="${last ? last.last_seating.slice(0, 5) : "20:00"}" aria-label="${name} last seating"></td></tr>`;
+  }).join("");
+  if (shifts[0]) { $("hSlot").value = String(shifts[0].slot_minutes); $("hDur").value = String(shifts[0].duration_minutes); }
+}
+$("hoursForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); show($("hoursError"), false);
+  const out = [];
+  for (const tr of $("hoursBody").children) {
+    const [open, first, last] = tr.querySelectorAll("input");
+    if (!open.checked) continue;
+    if (!first.value || !last.value || last.value < first.value) {
+      $("hoursError").textContent = friendly("invalid_shifts"); return show($("hoursError"), true);
+    }
+    out.push({ day_of_week: +tr.dataset.d, first_seating: first.value, last_seating: last.value,
+               slot_minutes: +$("hSlot").value, duration_minutes: +$("hDur").value });
+  }
+  try { await rpc("staff_set_shifts", { p_restaurant: S.r.id, p_shifts: out }); toast("Hours saved"); await loadHours(); }
+  catch (ex) { $("hoursError").textContent = friendly(ex); show($("hoursError"), true); }
+});
+
+async function loadClosures() {
+  const rows = await select(`closures?select=*&restaurant_id=eq.${S.r.id}&closed_on=gte.${localDate(tz())}&order=closed_on`);
+  $("closuresList").innerHTML = rows.map((c) => `<div class="row"><b>${new Date(c.closed_on + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</b>
+    <span class="muted small" style="flex:1">${esc(c.reason || "")}</span><button class="btn sm ghost" data-date="${c.closed_on}">Remove</button></div>`).join("")
+    || '<p class="small muted">No upcoming closed days.</p>';
+}
+$("closureForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await rpc("staff_add_closure", { p_restaurant: S.r.id, p_date: $("cDate").value, p_reason: $("cReason").value || null });
+        $("cReason").value = ""; toast("Closed day added"); await loadClosures(); } catch (ex) { fail(ex); }
+});
+$("closuresList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-date]"); if (!b) return;
+  try { await rpc("staff_remove_closure", { p_restaurant: S.r.id, p_date: b.dataset.date }); await loadClosures(); } catch (ex) { fail(ex); }
+});
+
+async function loadTeam() {
+  const rows = await rpc("staff_list_members", { p_restaurant: S.r.id });
+  $("teamList").innerHTML = rows.map((m) => `<div class="row"><span style="flex:1">${esc(m.email)}</span><span class="badge">${esc(m.role)}</span>
+    <button class="btn sm ghost" data-user="${m.user_id}" data-email="${esc(m.email)}">Remove</button></div>`).join("")
+    || '<p class="small muted">No team members yet.</p>';
+}
+$("memberForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await rpc("staff_add_member", { p_restaurant: S.r.id, p_email: $("mEmail").value, p_role: $("mRole").value });
+        $("mEmail").value = ""; toast("Team member added"); await loadTeam(); } catch (ex) { fail(ex); }
+});
+$("teamList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-user]"); if (!b) return;
+  if (!confirm(`Remove ${b.dataset.email} from ${S.r.name}?`)) return;
+  try { await rpc("staff_remove_member", { p_restaurant: S.r.id, p_user: b.dataset.user }); await loadTeam(); } catch (ex) { fail(ex); }
+});
+
+// ---------- Start ----------
+(function init() {
+  if (!Mezza.configured()) { show($("loginView"), true); $("loginForm").innerHTML = "<h2>Not connected</h2><p>Add the Supabase settings to assets/config.js.</p>"; return; }
+  if (Mezza.hasSession()) start(); else show($("loginView"), true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "mezza",
+  "private": true,
+  "type": "module",
+  "description": "Mezza: table bookings for restaurants in Uganda (static pages + Supabase).",
+  "scripts": {
+    "test": "npm run test:db && npm run test:sms && npm run test:e2e",
+    "test:db": "tests/run.sh",
+    "test:sms": "node --test tests/messages.test.ts",
+    "test:e2e": "tests/e2e/run.sh",
+    "build:functions": "node tests/bundle-functions.mjs"
+  },
+  "devDependencies": {
+    "pg": "^8.13.1"
+  }
+}

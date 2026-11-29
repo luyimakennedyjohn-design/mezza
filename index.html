@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mezza: book a table in Kampala</title>
+<meta name="description" content="Find a restaurant and book a table in seconds. Instant confirmation, no account needed.">
+<meta name="theme-color" content="#1d2b24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/mezza.css">
+<style>
+.hero{background:var(--ink);color:#fff;padding:2rem 1rem 2.4rem}
+.hero .inner{max-width:980px;margin:0 auto}
+.hero h1{font-size:clamp(30px,6vw,46px);line-height:1.05;margin:.6rem 0 .5rem}
+.hero p{color:#cfd8d3;max-width:520px}
+.search{display:flex;gap:.5rem;margin-top:1.2rem;max-width:560px}
+.search input{flex:1;border:0}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem}
+.rcard{display:block;background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;color:inherit;text-decoration:none;transition:transform .12s}
+.rcard:hover{transform:translateY(-2px)}
+.rcard .thumb{border-radius:0}
+.rcard .body{padding:.8rem 1rem 1rem}
+.rcard h3{margin:0 0 .2rem;font-size:20px}
+.rcard .meta{font-size:14px;color:var(--muted)}
+.rcard .desc{font-size:14px;margin-top:.4rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.feat{display:inline-block;background:var(--amber);color:var(--ink);font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-bottom:.3rem}
+.cta{background:#fff;border:1px dashed var(--border);border-radius:var(--radius);padding:1.2rem;text-align:center;margin-top:1.5rem}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="inner">
+    <div class="logo">mez<span>za</span></div>
+    <h1>Book a table at Kampala's favourite restaurants</h1>
+    <p>Pick a place, choose a time, done. Instant confirmation, no account needed.</p>
+    <form class="search" id="searchForm" role="search">
+      <input id="q" type="search" placeholder="Restaurant, cuisine or area" aria-label="Search restaurants">
+      <button class="btn amber">Search</button>
+    </form>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="chips scroll" id="areaChips" style="margin:.2rem 0 1rem"></div>
+  <div class="list" id="list"><div class="skeleton" style="height:240px"></div><div class="skeleton" style="height:240px"></div></div>
+  <p class="muted center" id="empty" hidden style="padding:2rem 0"></p>
+  <div class="cta">
+    <h2>Own a restaurant?</h2>
+    <p class="muted">Take bookings online, cut no-shows with MoMo deposits, and see your night at a glance.</p>
+    <a class="btn" href="join/" style="margin-top:.8rem">List your restaurant</a>
+  </div>
+</main>
+<footer>Mezza · <a href="host/">Restaurant login</a></footer>
+
+<script src="assets/config.js"></script>
+<script src="assets/mezza.js"></script>
+<script>
+"use strict";
+const { $, esc, rpc, price, friendly, show } = Mezza;
+let all = [], area = null;
+
+function card(r) {
+  const img = r.image_url
+    ? `<img class="thumb" src="${esc(r.image_url)}" alt="" loading="lazy">`
+    : `<div class="thumb" aria-hidden="true">${esc(r.name.charAt(0))}</div>`;
+  const meta = [r.cuisine, r.area].filter(Boolean).map(esc).join(" · ");
+  return `<a class="rcard" href="book/?r=${encodeURIComponent(r.slug)}">${img}<div class="body">
+    ${r.is_featured ? '<span class="feat">Featured</span>' : ""}
+    <h3>${esc(r.name)}</h3><div class="meta">${meta}${r.price_level ? " · " + price(r.price_level) : ""}</div>
+    ${r.description ? `<p class="desc">${esc(r.description)}</p>` : ""}</div></a>`;
+}
+function render() {
+  const rows = all.filter((r) => !area || r.area === area);
+  $("list").innerHTML = rows.map(card).join("");
+  show($("empty"), !rows.length);
+  $("empty").textContent = $("q").value ? `No restaurants match "${$("q").value}".` : "No restaurants yet. Check back soon!";
+}
+function renderAreas() {
+  const areas = [...new Set(all.map((r) => r.area).filter(Boolean))].sort();
+  $("areaChips").innerHTML = "";
+  if (areas.length < 2) return;
+  [null, ...areas].forEach((a) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.textContent = a || "All areas";
+    b.setAttribute("aria-pressed", String(a === area));
+    b.onclick = () => { area = a; renderAreas(); render(); };
+    $("areaChips").appendChild(b);
+  });
+}
+async function load() {
+  try {
+    all = await rpc("list_restaurants", { p_query: $("q").value || null }, { auth: false });
+    if (area && !all.some((r) => r.area === area)) area = null;
+    renderAreas(); render();
+  } catch (e) {
+    $("list").innerHTML = ""; show($("empty"), true); $("empty").textContent = friendly(e);
+  }
+}
+$("searchForm").addEventListener("submit", (e) => { e.preventDefault(); load(); });
+$("q").value = new URLSearchParams(location.search).get("q") || "";
+load();
+</script>
+</body>
+</html>

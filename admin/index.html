@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Mezza admin</title>
+<meta name="theme-color" content="#1d2b24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/mezza.css">
+<style>
+.item{border-top:1px solid var(--border);padding:.7rem 0}
+.item:first-of-type{border-top:0}
+.item .meta{font-size:13px;color:var(--muted)}
+.item select{width:auto;min-height:36px;padding:4px 8px}
+.toggle{display:inline-flex;align-items:center;font-size:14px;margin-right:.8rem}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="logo" href="../">mez<span>za</span></a><b>Admin</b><span class="spacer"></span>
+  <a class="link" href="../host/">Restaurant screen</a><button class="btn sm ghost" id="logout" hidden>Sign out</button></header>
+
+<main class="wrap narrow" id="loginView" hidden>
+  <form class="card" id="loginForm" style="margin-top:2rem">
+    <h2>Admin sign-in</h2>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <div class="error" id="loginError" hidden></div>
+    <button class="btn block" id="loginBtn">Sign in</button>
+  </form>
+</main>
+
+<main class="wrap" id="appView" hidden>
+  <div class="card">
+    <h2>Applications</h2>
+    <p class="small muted">Restaurants that filled in "List your restaurant".</p>
+    <div id="apps"></div>
+  </div>
+
+  <form class="card" id="createForm">
+    <h2>Add a restaurant</h2>
+    <div class="grid2">
+      <div><label for="cName">Name</label><input id="cName" required maxlength="100"></div>
+      <div><label for="cSlug">Web address</label><input id="cSlug" required maxlength="60" pattern="[a-z0-9-]+" placeholder="cafe-javas"></div>
+      <div><label for="cArea">Area</label><input id="cArea" maxlength="80"></div>
+      <div><label for="cOwner">Owner's login email (optional)</label><input id="cOwner" type="email"></div>
+    </div>
+    <p class="small muted" style="margin-top:.5rem">Booking page: <span id="cPreview"></span>. Create the owner's login first in Supabase → Authentication → Add user.
+      New restaurants start <b>hidden</b>, with daily 12:00–20:00 hours and no tables. The owner finishes setup in Settings.</p>
+    <div class="error" id="createError" hidden></div>
+    <button class="btn block">Create restaurant</button>
+  </form>
+
+  <div class="card">
+    <h2>Restaurants</h2>
+    <div id="restaurants"></div>
+  </div>
+</main>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/mezza.js"></script>
+<script>
+"use strict";
+const { $, esc, show, friendly, rpc, select, toast } = Mezza;
+
+function toLogin(msg) {
+  show($("appView"), false); show($("loginView"), true); show($("logout"), false);
+  if (msg) { $("loginError").textContent = msg; show($("loginError"), true); }
+}
+const fail = (ex) => String(ex.message).includes("session_expired") ? toLogin(friendly(ex)) : toast(friendly(ex));
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); show($("loginError"), false); $("loginBtn").disabled = true;
+  try { await Mezza.signIn($("email").value, $("password").value); $("password").value = ""; await start(); }
+  catch (ex) { $("loginError").textContent = friendly(ex); show($("loginError"), true); }
+  finally { $("loginBtn").disabled = false; }
+});
+$("logout").onclick = () => { Mezza.signOut(); toLogin(); };
+
+async function start() {
+  let admin = false;
+  try { admin = await rpc("is_platform_admin"); } catch (ex) { Mezza.signOut(); return toLogin(friendly(ex)); }
+  if (!admin) { Mezza.signOut(); return toLogin("This login isn't a Mezza admin."); }
+  show($("loginView"), false); show($("appView"), true); show($("logout"), true);
+  await Promise.all([loadApps(), loadRestaurants()]).catch(fail);
+}
+
+// ---------- Applications ----------
+const STATUSES = ["new", "contacted", "approved", "rejected"];
+async function loadApps() {
+  const rows = await select("restaurant_applications?select=*&order=created_at.desc");
+  $("apps").innerHTML = rows.map((a) => `<div class="item">
+    <div class="row"><b style="flex:1">${esc(a.restaurant_name)}</b><span class="badge ${a.status}">${a.status}</span></div>
+    <div class="meta">${esc(a.area || "No area")} · ${esc(a.contact_name)} · <a href="tel:${esc(a.contact_phone)}">${esc(a.contact_phone)}</a>
+      ${a.contact_email ? ` · <a href="mailto:${esc(a.contact_email)}">${esc(a.contact_email)}</a>` : ""} · ${new Date(a.created_at).toLocaleDateString("en-GB")}</div>
+    ${a.message ? `<p class="small" style="margin-top:.3rem">${esc(a.message)}</p>` : ""}
+    <div class="row" style="margin-top:.4rem">
+      <select data-app="${a.id}" aria-label="Status">${STATUSES.map((s) => `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <button class="btn sm ghost" data-fill="${a.id}">Use for "Add a restaurant"</button></div></div>`).join("")
+    || '<p class="small muted">No applications yet.</p>';
+  $("apps").onchange = async (e) => {
+    const s = e.target.closest("select[data-app]"); if (!s) return;
+    try { await rpc("admin_set_application_status", { p_application: s.dataset.app, p_status: s.value }); toast("Status updated"); await loadApps(); } catch (ex) { fail(ex); }
+  };
+  $("apps").onclick = (e) => {
+    const b = e.target.closest("button[data-fill]"); if (!b) return;
+    const a = rows.find((x) => x.id === b.dataset.fill);
+    $("cName").value = a.restaurant_name; $("cArea").value = a.area || ""; $("cOwner").value = a.contact_email || "";
+    $("cSlug").value = slugify(a.restaurant_name); preview();
+    $("createForm").scrollIntoView({ behavior: "smooth" });
+  };
+}
+
+// ---------- Create ----------
+const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 60);
+const preview = () => ($("cPreview").textContent = new URL(`../book/?r=${$("cSlug").value || "…"}`, location.href).href);
+let slugTouched = false;
+$("cName").oninput = () => { if (!slugTouched) { $("cSlug").value = slugify($("cName").value); preview(); } };
+$("cSlug").oninput = () => { slugTouched = true; preview(); };
+$("createForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); show($("createError"), false);
+  try {
+    await rpc("admin_create_restaurant", { p_slug: $("cSlug").value, p_name: $("cName").value, p_area: $("cArea").value || null, p_owner_email: $("cOwner").value || null });
+    toast(`${$("cName").value} created`);
+    $("createForm").reset(); slugTouched = false; preview();
+    await loadRestaurants();
+  } catch (ex) { if (String(ex.message).includes("session_expired")) return fail(ex); $("createError").textContent = friendly(ex); show($("createError"), true); }
+});
+
+// ---------- Restaurants ----------
+async function loadRestaurants() {
+  const rows = await select("restaurants?select=id,slug,name,area,is_published,is_featured&order=name");
+  $("restaurants").innerHTML = rows.map((r) => `<div class="item">
+    <div class="row"><b style="flex:1">${esc(r.name)}</b><a class="btn sm" href="../host/?r=${r.id}">Manage</a></div>
+    <div class="meta">${esc(r.area || "No area")} · <a href="../book/?r=${encodeURIComponent(r.slug)}">/book/?r=${esc(r.slug)}</a></div>
+    <div style="margin-top:.4rem">
+      <label class="toggle"><input type="checkbox" data-id="${r.id}" data-k="is_published" ${r.is_published ? "checked" : ""}>Live</label>
+      <label class="toggle"><input type="checkbox" data-id="${r.id}" data-k="is_featured" ${r.is_featured ? "checked" : ""}>Featured</label></div></div>`).join("")
+    || '<p class="small muted">No restaurants yet.</p>';
+}
+$("restaurants").addEventListener("change", async (e) => {
+  const c = e.target.closest("input[data-k]"); if (!c) return;
+  try { await rpc("staff_update_restaurant", { p_restaurant: c.dataset.id, p: { [c.dataset.k]: c.checked } }); toast("Saved"); }
+  catch (ex) { c.checked = !c.checked; fail(ex); }
+});
+
+(function init() {
+  preview();
+  if (Mezza.hasSession()) start(); else show($("loginView"), true);
+})();
+</script>
+</body>
+</html>

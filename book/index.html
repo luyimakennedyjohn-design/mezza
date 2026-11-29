@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Book a table · Mezza</title>
+<meta name="theme-color" content="#1d2b24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/mezza.css">
+<style>
+.rhead{display:grid;grid-template-columns:96px 1fr;gap:.9rem;align-items:center}
+.rhead .thumb{aspect-ratio:1;font-size:36px}
+.rhead h1{font-size:26px;line-height:1.1}
+.rhead .meta{color:var(--muted);font-size:14px;margin-top:.2rem}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="logo" href="../">mez<span>za</span></a><span class="spacer"></span><a class="link" href="../">All restaurants</a></header>
+
+<main class="wrap narrow">
+  <div class="card" id="rCard" hidden>
+    <div class="rhead"><div id="rImg"></div><div><h1 id="rName"></h1><div class="meta" id="rMeta"></div></div></div>
+    <p class="small" id="rDesc" style="margin-top:.7rem"></p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabBook" aria-selected="true">Book a table</button>
+    <button role="tab" id="tabManage" aria-selected="false">My booking</button>
+  </div>
+
+  <section id="viewBook">
+    <form class="card" id="bookForm" novalidate>
+      <div class="step">1 · How many people?</div>
+      <div class="chips" id="partyChips"></div>
+      <p class="small muted" id="bigGroupHint" style="margin-top:.4rem"></p>
+
+      <div class="step">2 · Which day?</div>
+      <div class="chips scroll" id="dateChips"></div>
+
+      <div class="step">3 · What time?</div>
+      <div class="times" id="timeGrid"></div>
+      <p class="small muted" id="timeHint" style="margin-top:.4rem"></p>
+
+      <div id="detailsBlock" hidden>
+        <div class="step">4 · Your details</div>
+        <label for="name">Name</label>
+        <input id="name" autocomplete="name" maxlength="80">
+        <label for="phone">Phone number (for SMS confirmation)</label>
+        <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX">
+        <label for="notes">Anything the restaurant should know? (optional)</label>
+        <textarea id="notes" maxlength="500" placeholder="Birthday, high chair, outdoor seating…"></textarea>
+        <div class="notice" id="depositNote" hidden></div>
+        <div class="error" id="bookError" role="alert" hidden></div>
+        <button class="btn block" id="bookBtn" type="submit">Confirm booking</button>
+      </div>
+    </form>
+
+    <div class="card" id="doneCard" hidden>
+      <div class="center"><span class="badge" id="doneBadge"></span></div>
+      <h2 class="center" id="doneTitle" style="margin-top:.6rem"></h2>
+      <p class="code" id="doneCode"></p>
+      <p class="small muted center">Your booking code: keep it to change or cancel.</p>
+      <dl class="summary" id="doneSummary"></dl>
+      <div class="notice" id="donePay" hidden></div>
+      <a class="btn wa block" id="waShare" target="_blank" rel="noopener">Share on WhatsApp</a>
+      <button class="btn ghost block" id="bookAnother" type="button">Make another booking</button>
+    </div>
+  </section>
+
+  <section id="viewManage" hidden>
+    <form class="card" id="findForm" novalidate>
+      <h2>Find your booking</h2>
+      <label for="mCode">Booking code</label>
+      <input id="mCode" autocapitalize="characters" maxlength="6" placeholder="e.g. K7P2QX">
+      <label for="mPhone">Phone number used to book</label>
+      <input id="mPhone" type="tel" inputmode="tel" placeholder="07XX XXX XXX">
+      <div class="error" id="findError" role="alert" hidden></div>
+      <button class="btn block" id="findBtn" type="submit">Find booking</button>
+    </form>
+    <div class="card" id="foundCard" hidden>
+      <div><span class="badge" id="foundBadge"></span></div>
+      <dl class="summary" id="foundSummary"></dl>
+      <div class="notice" id="foundPay" hidden></div>
+      <div class="error" id="cancelError" role="alert" hidden></div>
+      <button class="btn ghost block" id="cancelBtn" type="button">Cancel this booking</button>
+    </div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/mezza.js"></script>
+<script>
+"use strict";
+const { $, esc, ugx, show, friendly, telHref, price, addDays } = Mezza;
+const rpc = (fn, args) => Mezza.rpc(fn, args, { auth: false });   // guests never use a staff session
+const params = new URLSearchParams(location.search);
+const SLUG = params.get("r");
+const state = { r: null, party: 2, date: null, slot: null };
+const STATUS_TEXT = { confirmed: "Confirmed", pending: "Awaiting deposit", cancelled: "Cancelled", expired: "Released",
+                      seated: "Seated", completed: "Completed", no_show: "No-show" };
+const tz = () => (state.r && state.r.timezone) || "Africa/Kampala";
+
+function chip(html, pressed, onClick, disabled) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.innerHTML = html;
+  b.setAttribute("aria-pressed", pressed ? "true" : "false");
+  b.disabled = !!disabled; b.onclick = onClick;
+  return b;
+}
+function dateChipLabel(iso, i) {
+  const d = new Date(iso + "T12:00:00Z");
+  const top = i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  return `${top}<small>${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</small>`;
+}
+
+// ---------- Restaurant header ----------
+function renderRestaurant() {
+  const r = state.r;
+  document.title = `Book a table at ${r.name} · Mezza`;
+  $("rName").textContent = r.name;
+  $("rMeta").innerHTML = [r.cuisine, r.area].filter(Boolean).map(esc).join(" · ") + (r.price_level ? " · " + price(r.price_level) : "");
+  $("rDesc").textContent = r.description || r.address || "";
+  $("rImg").innerHTML = r.image_url ? `<img class="thumb" src="${esc(r.image_url)}" alt="">` : `<div class="thumb">${esc(r.name.charAt(0))}</div>`;
+  show($("rCard"), true);
+  $("foot").innerHTML = r.phone ? `Questions? Call ${esc(r.name)} on <a href="${telHref(r.phone)}">${esc(r.phone)}</a>` : "";
+}
+
+// ---------- Booking flow ----------
+function renderParty() {
+  const box = $("partyChips"); box.innerHTML = "";
+  const max = Math.min(state.r.max_party, 12);
+  for (let n = 1; n <= max; n++) box.appendChild(chip(String(n), n === state.party, () => { state.party = n; renderParty(); loadTimes(); }));
+  if (state.r.max_party > 12) {
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", "Larger party size");
+    sel.style.cssText = "width:auto;min-height:44px";
+    sel.innerHTML = `<option value="">13+</option>` + Array.from({ length: state.r.max_party - 12 }, (_, i) => `<option ${state.party === i + 13 ? "selected" : ""}>${i + 13}</option>`).join("");
+    sel.onchange = () => { if (sel.value) { state.party = +sel.value; renderParty(); loadTimes(); } };
+    box.appendChild(sel);
+  }
+  const ph = state.r.phone ? ` Call <a href="${telHref(state.r.phone)}">${esc(state.r.phone)}</a>.` : "";
+  $("bigGroupHint").innerHTML = `More than ${state.r.max_party} people?${ph}`;
+  renderDepositNote();
+}
+function renderDates() {
+  const box = $("dateChips"); box.innerHTML = "";
+  for (let i = 0; i <= Math.min(state.r.max_days_ahead, 20); i++) {
+    const d = addDays(state.r.today, i);
+    box.appendChild(chip(dateChipLabel(d, i), d === state.date, () => { state.date = d; renderDates(); loadTimes(); }));
+  }
+}
+let timesReq = 0;
+async function loadTimes() {
+  const grid = $("timeGrid"), hint = $("timeHint"), mine = ++timesReq;
+  state.slot = null; show($("detailsBlock"), false);
+  grid.innerHTML = '<div class="skeleton"></div>'.repeat(6); hint.textContent = "";
+  try {
+    const slots = await rpc("get_availability", { p_slug: SLUG, p_date: state.date, p_party: state.party });
+    if (mine !== timesReq) return;
+    grid.innerHTML = "";
+    slots.forEach((s) => grid.appendChild(chip(s.time_label, false, (e) => pickSlot(s, e.currentTarget), !s.available)));
+    const open = slots.filter((s) => s.available).length;
+    hint.textContent = !slots.length ? "No bookable times on this day. Try another day." :
+                       !open ? "Fully booked for this party size. Try another day or call." : "";
+  } catch (e) { if (mine === timesReq) { grid.innerHTML = ""; hint.textContent = friendly(e); } }
+}
+function pickSlot(s, btn) {
+  state.slot = s;
+  document.querySelectorAll("#timeGrid .chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
+  btn.setAttribute("aria-pressed", "true");
+  show($("detailsBlock"), true); show($("bookError"), false);
+  renderDepositNote();
+  $("detailsBlock").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function renderDepositNote() {
+  const r = state.r, need = r.deposit_min_party && r.deposit_ugx > 0 && state.party >= r.deposit_min_party;
+  $("depositNote").innerHTML = need ? `Groups of ${r.deposit_min_party} or more pay a <strong>${ugx(r.deposit_ugx)}</strong> Mobile Money deposit. ` +
+    `Your table is held for ${r.hold_minutes} minutes while you pay.` : "";
+  show($("depositNote"), !!need);
+}
+function summaryHtml(b) {
+  return `<dt>Restaurant</dt><dd>${esc(b.restaurant.name)}</dd><dt>Name</dt><dd>${esc(b.guest_name)}</dd>` +
+         `<dt>People</dt><dd>${b.party_size}</dd><dt>Date</dt><dd>${esc(b.date_label)}</dd><dt>Time</dt><dd>${esc(b.time_label)}</dd>` +
+         (b.notes ? `<dt>Notes</dt><dd>${esc(b.notes)}</dd>` : "") +
+         (b.restaurant.address ? `<dt>Where</dt><dd>${esc(b.restaurant.address)}</dd>` : "");
+}
+function payHtml(b) {
+  if (b.status !== "pending" || b.deposit_status !== "due") return "";
+  const until = b.hold_expires_at ? new Date(b.hold_expires_at).toLocaleTimeString("en-US", { timeZone: b.restaurant.timezone || tz(), hour: "numeric", minute: "2-digit" }) : "";
+  return `To confirm, send <strong>${ugx(b.deposit_ugx)}</strong> by Mobile Money to <strong>${esc(b.restaurant.momo_number || b.restaurant.phone)}</strong> ` +
+         `with reference <strong>${esc(b.code)}</strong>${until ? ` before <strong>${until}</strong>` : ""}. The restaurant will confirm once it's received.`;
+}
+function setBadge(el, status) { el.textContent = STATUS_TEXT[status] || status; el.className = "badge " + status; }
+
+$("bookForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("bookError"), btn = $("bookBtn");
+  show(err, false);
+  if (!state.slot) return;
+  if ($("name").value.trim().length < 2) { err.textContent = friendly("invalid_name"); show(err, true); return; }
+  if ($("phone").value.replace(/\D/g, "").length < 9) { err.textContent = friendly("invalid_phone"); show(err, true); return; }
+  btn.disabled = true; btn.textContent = "Booking…";
+  try {
+    const b = await rpc("create_reservation", { p_slug: SLUG, p_starts_at: state.slot.starts_at, p_party: state.party,
+      p_name: $("name").value, p_phone: $("phone").value, p_notes: $("notes").value || null });
+    const mine = JSON.parse(localStorage.getItem("myBookings") || "{}");
+    mine[b.code] = $("phone").value;
+    localStorage.setItem("myBookings", JSON.stringify(Object.fromEntries(Object.entries(mine).slice(-20))));
+    localStorage.setItem("guest", JSON.stringify({ name: $("name").value, phone: $("phone").value }));
+    showDone(b);
+  } catch (ex) {
+    err.textContent = friendly(ex); show(err, true);
+    if (String(ex.message).includes("slot_unavailable")) loadTimes();
+  } finally { btn.disabled = false; btn.textContent = "Confirm booking"; }
+});
+function showDone(b) {
+  show($("bookForm"), false); show($("doneCard"), true);
+  setBadge($("doneBadge"), b.status);
+  $("doneTitle").textContent = b.status === "pending" ? "Table held for you" : "You're booked!";
+  $("doneCode").textContent = b.code;
+  $("doneSummary").innerHTML = summaryHtml(b);
+  $("donePay").innerHTML = payHtml(b); show($("donePay"), !!payHtml(b));
+  const link = `${location.origin}${location.pathname}?code=${b.code}`;
+  $("waShare").href = "https://wa.me/?text=" + encodeURIComponent(
+    `Table booked at ${b.restaurant.name}\n${b.date_label}, ${b.time_label}, ${b.party_size} people` +
+    (b.restaurant.address ? `\n${b.restaurant.address}` : "") + `\nBooking ${b.code}: ${link}`);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("bookAnother").onclick = () => { show($("doneCard"), false); show($("bookForm"), true); loadTimes(); };
+
+// ---------- Manage ----------
+let found = null;
+$("findForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  show($("findError"), false); show($("foundCard"), false); $("findBtn").disabled = true;
+  try { found = await rpc("get_reservation", { p_code: $("mCode").value, p_phone: $("mPhone").value }); renderFound(); }
+  catch (ex) { $("findError").textContent = String(ex.message).includes("not_found") ? "We couldn't find a booking with that code and phone number." : friendly(ex); show($("findError"), true); }
+  finally { $("findBtn").disabled = false; }
+});
+function renderFound() {
+  show($("foundCard"), true); show($("cancelError"), false);
+  setBadge($("foundBadge"), found.status);
+  $("foundSummary").innerHTML = `<dt>Code</dt><dd>${esc(found.code)}</dd>` + summaryHtml(found);
+  $("foundPay").innerHTML = payHtml(found); show($("foundPay"), !!payHtml(found));
+  show($("cancelBtn"), ["pending", "confirmed"].includes(found.status) && new Date(found.starts_at) > new Date());
+}
+$("cancelBtn").onclick = async () => {
+  if (!confirm(`Cancel your booking at ${found.restaurant.name} on ${found.date_label} at ${found.time_label}?`)) return;
+  $("cancelBtn").disabled = true;
+  try { found = await rpc("cancel_reservation", { p_code: found.code, p_phone: $("mPhone").value }); renderFound(); }
+  catch (ex) { $("cancelError").textContent = friendly(ex); show($("cancelError"), true); }
+  finally { $("cancelBtn").disabled = false; }
+};
+function selectTab(manage) {
+  $("tabBook").setAttribute("aria-selected", String(!manage));
+  $("tabManage").setAttribute("aria-selected", String(manage));
+  show($("viewBook"), !manage); show($("viewManage"), manage);
+}
+$("tabBook").onclick = () => selectTab(false);
+$("tabManage").onclick = () => selectTab(true);
+
+// ---------- Start ----------
+(async function init() {
+  const guest = JSON.parse(localStorage.getItem("guest") || "null");
+  if (guest) { $("name").value = guest.name; $("phone").value = guest.phone; }
+  if (params.get("code")) {
+    const mine = JSON.parse(localStorage.getItem("myBookings") || "{}");
+    $("mCode").value = params.get("code").toUpperCase();
+    $("mPhone").value = mine[$("mCode").value] || (guest && guest.phone) || "";
+    selectTab(true);
+    if ($("mPhone").value) $("findForm").requestSubmit();
+  }
+  if (!SLUG) {
+    if (!params.get("code")) location.replace("../");
+    show($("tabBook"), false);
+    return;
+  }
+  try { state.r = await rpc("get_restaurant", { p_slug: SLUG }); }
+  catch (e) {
+    $("bookForm").innerHTML = `<div class="error">${esc(friendly(e))} <a href="../">See other restaurants</a>.</div>`;
+    return;
+  }
+  renderRestaurant();
+  state.date = state.r.today;
+  renderParty(); renderDates(); loadTimes();
+})();
+</script>
+</body>
+</html>
