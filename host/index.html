@@ -61,11 +61,12 @@ table.t input{padding:8px}
 
 <!-- ===== LOGIN ===== -->
 <main class="wrap narrow" id="loginView" hidden>
-  <form class="card" id="loginForm" style="margin-top:2rem">
+  <form class="card" id="loginForm" method="post" action="#" style="margin-top:2rem">
     <h2>Restaurant sign-in</h2>
     <p class="small muted">For restaurant staff. Guests don't need an account.</p>
-    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
-    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <label for="email">Email</label><input id="email" name="username" type="email" autocomplete="username" autocapitalize="none" required>
+    <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+    <label style="font-weight:400;margin-top:.4rem"><input type="checkbox" id="showPw"> Show password</label>
     <div class="error" id="loginError" hidden></div>
     <button class="btn block" id="loginBtn">Sign in</button>
     <p class="small center" style="margin-top:.8rem"><a href="#" id="forgotLink">Forgot password?</a></p>
@@ -254,6 +255,7 @@ function toLogin(msg) {
   show($("logout"), false); show($("rPick"), false); show($("adminLink"), false); $("rOnly").textContent = "";
   if (msg) { $("loginError").textContent = msg; show($("loginError"), true); }
 }
+$("showPw").onchange = () => { $("password").type = $("showPw").checked ? "text" : "password"; };
 $("forgotLink").onclick = async (e) => {
   e.preventDefault();
   show($("loginError"), false); show($("forgotDone"), false);
@@ -267,7 +269,7 @@ $("forgotLink").onclick = async (e) => {
 };
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); show($("loginError"), false); $("loginBtn").disabled = true;
-  try { await Mezza.signIn($("email").value, $("password").value); $("password").value = ""; await start(); }
+  try { await Mezza.signIn($("email").value, $("password").value); await Mezza.rememberLogin($("email").value, $("password").value); }
   catch (ex) { $("loginError").textContent = friendly(ex); show($("loginError"), true); }
   finally { $("loginBtn").disabled = false; }
 });

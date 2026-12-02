@@ -17,6 +17,8 @@
   <form class="card" id="form" style="margin-top:2rem" hidden>
     <h2>Set a new password</h2>
     <p class="small muted">Choose a password with at least 8 characters.</p>
+    <p class="small" id="forWho" hidden></p>
+    <input id="user" name="username" type="email" autocomplete="username" hidden readonly>
     <label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password" required>
     <label for="pw2">Type it again</label><input id="pw2" type="password" autocomplete="new-password" required>
     <div class="error" id="err" hidden></div>
@@ -42,6 +44,10 @@ const params = new URLSearchParams(location.hash.slice(1));
 const token = params.get("access_token");
 history.replaceState(null, "", location.pathname);        // keep the token out of history/screenshots
 if (token && params.get("type") === "recovery") show($("form"), true); else show($("bad"), true);
+try {   // the reset token is a JWT: read the email so password managers update the right login
+  const email = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email;
+  if (email) { $("user").value = email; $("forWho").textContent = "For " + email; show($("forWho"), true); }
+} catch (e) { /* not a JWT: fine */ }
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault(); show($("err"), false);
   const a = $("pw1").value, b = $("pw2").value;

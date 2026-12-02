@@ -85,6 +85,14 @@
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error((data && (data.msg || data.message || data.error_description)) || res.statusText);
   }
+  // After a successful sign-in, ask the browser to save the login. Chrome/Android support
+  // PasswordCredential; Safari offers "Save Password?" when a submitted form is followed by a
+  // page load, so we reload into the signed-in screen (the session survives in localStorage).
+  async function rememberLogin(email, password) {
+    try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: email.trim(), password, name: email.trim() })); }
+    catch (e) { /* saving is optional */ }
+    location.replace(location.pathname + location.search);
+  }
   function signOut() { if (session) call("/auth/v1/logout", { method: "POST" }).catch(() => {}); clearSession(); }
 
   // ---------- Time (always in the restaurant's zone) ----------
@@ -109,6 +117,6 @@
   }
   const configured = () => CFG.supabaseUrl && !CFG.supabaseUrl.includes("YOUR-PROJECT") && CFG.supabaseKey && !CFG.supabaseKey.startsWith("YOUR-");
 
-  window.Mezza = { CFG, $, esc, ugx, show, friendly, call, rpc, select, signIn, signOut, requestReset, setNewPassword, hasSession: () => !!session,
+  window.Mezza = { CFG, $, esc, ugx, show, friendly, call, rpc, select, signIn, signOut, rememberLogin, requestReset, setNewPassword, hasSession: () => !!session,
                    localDate, fmtTime, addDays, localToIso, telHref, price, toast, configured };
 })();
