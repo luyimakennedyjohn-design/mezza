@@ -74,6 +74,17 @@
   async function signIn(email, password) {
     saveSession(await call("/auth/v1/token?grant_type=password", { method: "POST", auth: false, body: { email: email.trim(), password } }));
   }
+  // Password reset: Supabase emails a link that returns to /reset/ with a one-time recovery token.
+  async function requestReset(email) {
+    const back = new URL("/reset/", location.origin).href;
+    await call(`/auth/v1/recover?redirect_to=${encodeURIComponent(back)}`, { method: "POST", auth: false, body: { email: email.trim() } });
+  }
+  async function setNewPassword(recoveryToken, password) {
+    const headers = { apikey: CFG.supabaseKey, "Content-Type": "application/json", Authorization: `Bearer ${recoveryToken}` };
+    const res = await fetch(CFG.supabaseUrl + "/auth/v1/user", { method: "PUT", headers, body: JSON.stringify({ password }) });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && (data.msg || data.message || data.error_description)) || res.statusText);
+  }
   function signOut() { if (session) call("/auth/v1/logout", { method: "POST" }).catch(() => {}); clearSession(); }
 
   // ---------- Time (always in the restaurant's zone) ----------
@@ -98,6 +109,6 @@
   }
   const configured = () => CFG.supabaseUrl && !CFG.supabaseUrl.includes("YOUR-PROJECT") && CFG.supabaseKey && !CFG.supabaseKey.startsWith("YOUR-");
 
-  window.Mezza = { CFG, $, esc, ugx, show, friendly, call, rpc, select, signIn, signOut, hasSession: () => !!session,
+  window.Mezza = { CFG, $, esc, ugx, show, friendly, call, rpc, select, signIn, signOut, requestReset, setNewPassword, hasSession: () => !!session,
                    localDate, fmtTime, addDays, localToIso, telHref, price, toast, configured };
 })();

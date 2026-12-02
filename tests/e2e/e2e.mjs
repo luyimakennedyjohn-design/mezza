@@ -225,6 +225,30 @@ try {
   assert.equal(await a.locator("#rPick option").count(), 2);
   step("admin can switch between all restaurants on the staff screen");
 
+  // Forgot password → reset link → new password → sign in
+  const fp = await page(await context(devices["Pixel 5"]));
+  await fp.goto(BASE + "/host/", { waitUntil: "domcontentloaded" });
+  await fp.click("#forgotLink");
+  await fp.locator("#loginError", { hasText: "Type your email" }).waitFor();
+  await fp.fill("#email", "host@javas.test");
+  await fp.click("#forgotLink");
+  await fp.locator("#forgotDone", { hasText: "reset link is on its way" }).waitFor();
+  const rec = await (await fp.request.get(BASE + "/__test/last_recovery")).json();
+  assert.equal(new URL(rec.redirect).pathname, "/reset/");
+  await fp.goto(`${BASE}/reset/#access_token=${rec.id}&type=recovery`, { waitUntil: "domcontentloaded" });
+  await fp.fill("#pw1", "short"); await fp.fill("#pw2", "short"); await fp.click("#save");
+  await fp.locator("#err", { hasText: "at least 8" }).waitFor();
+  await fp.fill("#pw1", "brand-new-pass"); await fp.fill("#pw2", "brand-new-pass-x"); await fp.click("#save");
+  await fp.locator("#err", { hasText: "don't match" }).waitFor();
+  await fp.fill("#pw2", "brand-new-pass"); await fp.click("#save");
+  await fp.locator("#done").waitFor();
+  await fp.goto(`${BASE}/reset/`, { waitUntil: "domcontentloaded" });
+  await fp.locator("#bad").waitFor();
+  await fp.goto(BASE + "/host/", { waitUntil: "domcontentloaded" });
+  await fp.fill("#email", "host@javas.test"); await fp.fill("#password", "brand-new-pass"); await fp.click("#loginBtn");
+  await fp.locator("#appView").waitFor();
+  step("forgot password: reset link → new password → signs in with it");
+
   assert.deepEqual(errors, [], "no uncaught page errors");
   console.log("E2E TESTS PASSED — screenshots in " + shots);
 } finally {

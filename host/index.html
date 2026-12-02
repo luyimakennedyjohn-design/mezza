@@ -68,6 +68,8 @@ table.t input{padding:8px}
     <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
     <div class="error" id="loginError" hidden></div>
     <button class="btn block" id="loginBtn">Sign in</button>
+    <p class="small center" style="margin-top:.8rem"><a href="#" id="forgotLink">Forgot password?</a></p>
+    <div class="success" id="forgotDone" hidden></div>
     <p class="small muted" style="margin-top:1rem">New restaurant? <a href="../join/">Apply to join Mezza</a>.</p>
   </form>
 </main>
@@ -252,6 +254,17 @@ function toLogin(msg) {
   show($("logout"), false); show($("rPick"), false); show($("adminLink"), false); $("rOnly").textContent = "";
   if (msg) { $("loginError").textContent = msg; show($("loginError"), true); }
 }
+$("forgotLink").onclick = async (e) => {
+  e.preventDefault();
+  show($("loginError"), false); show($("forgotDone"), false);
+  const email = $("email").value.trim();
+  if (!email) { $("loginError").textContent = "Type your email above first, then tap \"Forgot password?\"."; show($("loginError"), true); return; }
+  try {
+    await Mezza.requestReset(email);
+    $("forgotDone").textContent = `If ${email} has a Mezza login, a reset link is on its way. Check your inbox and spam folder.`;
+    show($("forgotDone"), true);
+  } catch (ex) { $("loginError").textContent = friendly(ex); show($("loginError"), true); }
+};
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); show($("loginError"), false); $("loginBtn").disabled = true;
   try { await Mezza.signIn($("email").value, $("password").value); $("password").value = ""; await start(); }

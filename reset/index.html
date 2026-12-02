@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Set a new password · Mezza</title>
+<link rel="icon" type="image/png" href="/assets/icons/favicon-64.png">
+<meta name="theme-color" content="#1d2b24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/mezza.css">
+</head>
+<body>
+<header class="topbar"><a class="logo" href="../">mez<span>za</span></a></header>
+<main class="wrap narrow">
+  <form class="card" id="form" style="margin-top:2rem" hidden>
+    <h2>Set a new password</h2>
+    <p class="small muted">Choose a password with at least 8 characters.</p>
+    <label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password" required>
+    <label for="pw2">Type it again</label><input id="pw2" type="password" autocomplete="new-password" required>
+    <div class="error" id="err" hidden></div>
+    <button class="btn block" id="save">Save password</button>
+  </form>
+  <div class="card center" id="done" style="margin-top:2rem" hidden>
+    <h2>Password changed ✓</h2>
+    <p>Sign in with your new password.</p>
+    <p style="margin-top:1rem"><a class="btn" href="../host/">Restaurant sign-in</a></p>
+  </div>
+  <div class="card" id="bad" style="margin-top:2rem" hidden>
+    <h2>This link has expired</h2>
+    <p>Reset links work once and only for a short time. Go back to the sign-in page, type your email and tap <b>Forgot password?</b> again.</p>
+    <p style="margin-top:1rem"><a class="btn" href="../host/">Back to sign-in</a></p>
+  </div>
+</main>
+<script src="../assets/config.js"></script>
+<script src="../assets/mezza.js"></script>
+<script>
+"use strict";
+const { $, show } = Mezza;
+const params = new URLSearchParams(location.hash.slice(1));
+const token = params.get("access_token");
+history.replaceState(null, "", location.pathname);        // keep the token out of history/screenshots
+if (token && params.get("type") === "recovery") show($("form"), true); else show($("bad"), true);
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault(); show($("err"), false);
+  const a = $("pw1").value, b = $("pw2").value;
+  if (a.length < 8) { $("err").textContent = "Use at least 8 characters."; return show($("err"), true); }
+  if (a !== b) { $("err").textContent = "The two passwords don't match."; return show($("err"), true); }
+  $("save").disabled = true;
+  try { await Mezza.setNewPassword(token, a); show($("form"), false); show($("done"), true); }
+  catch (ex) {
+    const m = String(ex.message);
+    $("err").textContent = /expired|invalid|jwt|401/i.test(m) ? "This link has expired. Request a new one from the sign-in page."
+      : /weak|short|characters/i.test(m) ? "That password is too weak. Try a longer one." : "Couldn't save the password. Please try again.";
+    show($("err"), true);
+  } finally { $("save").disabled = false; }
+});
+</script>
+</body>
+</html>

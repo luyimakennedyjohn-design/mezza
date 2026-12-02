@@ -13,6 +13,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const pool = new pg.Pool({ max: 5 });
 const KEY = "sb_publishable_test";      // publishable-style key: sent in `apikey` only
 const PASSWORD = "test-password";
+const changed = new Map();   // user id -> new password set via the reset page
+export const recoveries = [];
 
 const SETOF = new Set(["get_availability", "list_restaurants", "my_restaurants", "staff_set_shifts", "staff_list_members"]);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg" };
@@ -81,7 +83,7 @@ async function handle(req, res) {
     let id;
     if (url.searchParams.get("grant_type") === "password") {
       const { rows } = await pool.query("select id from auth.users where email = $1", [body.email]);
-      if (!rows.length || body.password !== PASSWORD) return send(res, 400, { error_description: "Invalid login credentials" });
+      if (!rows.length || body.password !== (changed.get(rows[0].id) || PASSWORD)) return send(res, 400, { error_description: "Invalid login credentials" });
       id = rows[0].id;
     } else {
       id = body.refresh_token;
@@ -89,6 +91,20 @@ async function handle(req, res) {
     return send(res, 200, { access_token: id, refresh_token: id, expires_in: 3600, token_type: "bearer" });
   }
   if (url.pathname === "/auth/v1/logout") return send(res, 204);
+  if (url.pathname === "/auth/v1/recover" && req.method === "POST") {
+    const body = await readJson(req);
+    const { rows } = await pool.query("select id from auth.users where email = $1", [body.email]);
+    if (rows.length) recoveries.push({ id: rows[0].id, redirect: url.searchParams.get("redirect_to") });
+    return send(res, 200, {});
+  }
+  if (url.pathname === "/__test/last_recovery") return send(res, 200, recoveries[recoveries.length - 1] || null);
+  if (url.pathname === "/auth/v1/user" && req.method === "PUT") {
+    const body = await readJson(req);
+    const { rows } = await pool.query("select id from auth.users where id::text = $1", [token]);
+    if (!rows.length) return send(res, 401, { msg: "invalid JWT" });
+    changed.set(rows[0].id, body.password);
+    return send(res, 200, { id: rows[0].id });
+  }
 
   // ---- RPC ----
   const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
